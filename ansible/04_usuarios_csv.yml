@@ -1,0 +1,43 @@
+---
+- name: Dar de alta las cuentas LDAP desde el CSV privado
+  hosts: servidores
+  become: true
+  tasks:
+    - name: Validar el CSV completo antes de modificar LDAP
+      ansible.builtin.set_fact:
+        cuentas_importadas: '{{ lab_users }}'
+      no_log: true
+
+    - name: Crear las doce cuentas con su contrasena inicial
+      community.general.ldap_entry:
+        server_uri: ldapi:///
+        bind_dn: '{{ lab_admin_dn }}'
+        bind_pw: '{{ lab_admin_password }}'
+        dn: 'uid={{ item.usuario }},ou=personas,{{ lab_base_dn }}'
+        objectClass: [inetOrgPerson, posixAccount, shadowAccount]
+        attributes:
+          uid: '{{ item.usuario }}'
+          cn: '{{ item.nombre }} {{ item.apellidos }}'
+          givenName: '{{ item.nombre }}'
+          sn: '{{ item.apellidos }}'
+          uidNumber: '{{ item.uidNumber | string }}'
+          gidNumber: '{{ lab_roles[item.rol].gid | string }}'
+          homeDirectory: '{{ lab_home_root }}/{{ item.usuario }}'
+          loginShell: /bin/bash
+          userPassword: '{{ item.contrasena_inicial | ldap_ssha }}'
+          shadowLastChange: '{{ (ansible_facts.date_time.epoch | int / 86400) | int | string }}'
+        state: present
+      loop: '{{ cuentas_importadas }}'
+      no_log: true
+
+    - name: Sincronizar las pertenencias memberUid de los dos grupos
+      community.general.ldap_attrs:
+        server_uri: ldapi:///
+        bind_dn: '{{ lab_admin_dn }}'
+        bind_pw: '{{ lab_admin_password }}'
+        dn: 'cn={{ item.value.grupo }},ou=grupos,{{ lab_base_dn }}'
+        attributes:
+          memberUid: '{{ cuentas_importadas | selectattr("rol", "equalto", item.key) | map(attribute="usuario") | list }}'
+        state: exact
+      loop: '{{ lab_roles | dict2items }}'
+      no_log: true

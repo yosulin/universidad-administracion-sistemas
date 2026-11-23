@@ -1,0 +1,19 @@
+---
+- name: Autorizar sudo exclusivamente al grupo docente entre las cuentas LDAP
+  hosts: clientes
+  become: true
+  tasks:
+    - name: Instalar sudo si falta
+      ansible.builtin.apt:
+        name: sudo
+        state: present
+
+    - name: Permitir sudo con contrasena a docentes y conservar el administrador local
+      ansible.builtin.copy:
+        dest: /etc/sudoers.d/90-universidad-docentes
+        content: |
+          %docentes ALL=(ALL:ALL) ALL
+        owner: root
+        group: root
+        mode: '0440'
+        validate: /usr/sbin/visudo -cf %s

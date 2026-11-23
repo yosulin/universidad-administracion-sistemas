@@ -1,0 +1,25 @@
+---
+lab_server: srv-universidad
+lab_server_ip: 192.168.200.10
+lab_network: 192.168.200.0/24
+lab_ssh_key_dir: "{{ lookup('env', 'HOME') }}/.ssh/universidad"
+lab_local_admins:
+  - root
+  - vagrant
+lab_domain: universidad.test
+lab_base_dn: dc=universidad,dc=test
+lab_admin_dn: "cn=admin,{{ lab_base_dn }}"
+lab_admin_password: "{{ lookup('env', 'LAB_LDAP_ADMIN_PASSWORD') }}"
+lab_users_csv: "{{ inventory_dir }}/../data/usuarios.csv"
+lab_users: "{{ lookup('file', lab_users_csv) | usuarios_csv }}"
+lab_accounts: "{{ lookup('file', lab_users_csv) | usuarios_csv(true, false) }}"
+lab_roles:
+  estudiante:
+    grupo: estudiantes
+    gid: 20000
+  docente:
+    grupo: docentes
+    gid: 20001
+lab_home_root: /home/universidad
+lab_exports_root: /srv/nfs
+lab_delivery_mount: /srv/entregas

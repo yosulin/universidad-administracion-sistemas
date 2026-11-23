@@ -1,0 +1,49 @@
+---
+- name: Instalar y configurar el servidor NFS
+  hosts: servidores
+  become: true
+  tasks:
+    - name: Instalar el servidor NFS
+      ansible.builtin.apt:
+        name: nfs-kernel-server
+        state: present
+        update_cache: true
+        cache_valid_time: 3600
+
+    - name: Crear el arbol de exportaciones
+      ansible.builtin.file:
+        path: '{{ item }}'
+        state: directory
+        owner: root
+        group: root
+        mode: '0755'
+      loop:
+        - '{{ lab_exports_root }}'
+        - '{{ lab_exports_root }}/homes'
+        - /etc/exports.d
+
+    - name: Crear la exportacion de entregas vacia sin cambiar permisos posteriores
+      ansible.builtin.command:
+        argv: [install, -d, -m, '0700', '{{ lab_exports_root }}/entregas']
+        creates: '{{ lab_exports_root }}/entregas'
+      # El contenido y los permisos academicos pertenecen al playbook 07.
+
+    - name: Instalar la definicion de exportaciones del laboratorio
+      ansible.builtin.template:
+        src: nfs.exports.j2
+        dest: /etc/exports.d/universidad.exports
+        owner: root
+        group: root
+        mode: '0644'
+      notify: Recargar exportaciones
+
+    - name: Activar el servidor NFS
+      ansible.builtin.service:
+        name: nfs-kernel-server
+        enabled: true
+        state: started
+
+  handlers:
+    - name: Recargar exportaciones
+      ansible.builtin.command: exportfs -ra
+      changed_when: true

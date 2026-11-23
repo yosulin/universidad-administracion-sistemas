@@ -1,0 +1,95 @@
+---
+- name: Configurar la autenticacion LDAP de los clientes
+  hosts: clientes
+  become: true
+  tasks:
+    - name: Instalar el cliente NSS y PAM de LDAP
+      ansible.builtin.apt:
+        name: [nslcd, libnss-ldapd, libpam-ldapd, ldap-utils]
+        state: present
+        update_cache: true
+        cache_valid_time: 3600
+      environment:
+        DEBIAN_FRONTEND: noninteractive
+
+    - name: Obtener el certificado publico del servidor mediante SSH
+      ansible.builtin.slurp:
+        src: /etc/ldap/tls/servidor.crt
+      delegate_to: '{{ lab_server }}'
+      run_once: true
+      register: certificado_ldap
+
+    - name: Confiar en el certificado del laboratorio
+      ansible.builtin.copy:
+        content: '{{ certificado_ldap.content | b64decode }}'
+        dest: /etc/ldap/universidad-ca.crt
+        owner: root
+        group: root
+        mode: '0644'
+      notify: Reiniciar nslcd
+
+    - name: Configurar nslcd con validacion del certificado y StartTLS
+      ansible.builtin.template:
+        src: nslcd.conf.j2
+        dest: /etc/nslcd.conf
+        owner: root
+        group: nslcd
+        mode: '0640'
+      notify: Reiniciar nslcd
+
+    - name: Configurar las consultas LDAP de las herramientas de administracion
+      ansible.builtin.template:
+        src: ldap.conf.j2
+        dest: /etc/ldap/ldap.conf
+        owner: root
+        group: root
+        mode: '0644'
+
+    - name: Aplicar nslcd antes de activar las consultas NSS y PAM
+      ansible.builtin.meta: flush_handlers
+
+    - name: Anadir LDAP a la resolucion de identidades sin alterar DNS
+      ansible.builtin.lineinfile:
+        path: /etc/nsswitch.conf
+        regexp: '^{{ item.key }}:'
+        line: '{{ item.key }}: {{ item.value }}'
+      loop:
+        - {key: passwd, value: 'files systemd ldap'}
+        - {key: group, value: 'files systemd ldap'}
+        - {key: shadow, value: 'files ldap'}
+
+    - name: Activar el perfil PAM de LDAP manteniendo los perfiles locales
+      ansible.builtin.command: pam-auth-update --enable ldap --package
+      changed_when: false
+      environment:
+        DEBIAN_FRONTEND: noninteractive
+
+    - name: Permitir SSH con contrasena para las cuentas academicas
+      ansible.builtin.copy:
+        dest: /etc/ssh/sshd_config.d/00-universidad.conf
+        owner: root
+        group: root
+        mode: '0644'
+        content: |
+          # La autorizacion de usuarios se aplica mediante PAM en el playbook 11.
+          UsePAM yes
+          PasswordAuthentication yes
+        validate: /usr/sbin/sshd -t -f %s
+      notify: Recargar SSH
+
+    - name: Mantener nslcd activo al arrancar
+      ansible.builtin.service:
+        name: nslcd
+        enabled: true
+        state: started
+
+  handlers:
+    - name: Reiniciar nslcd
+      ansible.builtin.service:
+        name: nslcd
+        state: restarted
+
+    - name: Recargar SSH
+      ansible.builtin.service:
+        name: ssh
+        state: reloaded

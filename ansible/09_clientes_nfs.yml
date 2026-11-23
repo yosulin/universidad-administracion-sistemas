@@ -1,0 +1,48 @@
+---
+- name: Montar los directorios NFS en los clientes mediante autofs
+  hosts: clientes
+  become: true
+  tasks:
+    - name: Instalar cliente NFS y automontaje
+      ansible.builtin.apt:
+        name: [nfs-common, autofs]
+        state: present
+        update_cache: true
+        cache_valid_time: 3600
+
+    - name: Crear solo los puntos ausentes sin cambiar los permisos del NFS montado
+      ansible.builtin.command:
+        argv: [install, -d, -m, '0755', '{{ item }}']
+        creates: '{{ item }}'
+      loop: ['{{ lab_home_root }}', '{{ lab_delivery_mount }}']
+
+    - name: Registrar el mapa directo del laboratorio
+      ansible.builtin.copy:
+        dest: /etc/auto.master.d/universidad.autofs
+        content: |
+          /- /etc/auto.universidad --timeout=60
+        owner: root
+        group: root
+        mode: '0644'
+      notify: Recargar autofs
+
+    - name: Definir los montajes de homes y entregas
+      ansible.builtin.template:
+        src: auto.universidad.j2
+        dest: /etc/auto.universidad
+        owner: root
+        group: root
+        mode: '0644'
+      notify: Recargar autofs
+
+    - name: Activar autofs al arrancar
+      ansible.builtin.service:
+        name: autofs
+        enabled: true
+        state: started
+
+  handlers:
+    - name: Recargar autofs
+      ansible.builtin.service:
+        name: autofs
+        state: reloaded

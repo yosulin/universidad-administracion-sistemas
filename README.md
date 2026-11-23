@@ -26,7 +26,7 @@ Vagrant define y despliega las VMs, sus imágenes, recursos y redes. Ansible
 instalará y configurará los sistemas y servicios en fases posteriores, con
 playbooks separados por responsabilidad. GitHub conserva el código para
 reconstruir el laboratorio. El nodo controlador Ansible se elegirá en la
-siguiente fase; `ansible/` conserva únicamente su marcador de carpeta vacía.
+siguiente fase; `ansible/` contiene ya los playbooks preparados, todavía sin aplicar.
 
 ## Requisitos e instalación
 
@@ -180,8 +180,32 @@ ajenas al proyecto ni borrar la imagen base si otros proyectos la utilizan.
 
 - `Vagrantfile`: definición de las cuatro VMs y selección de imagen por máquina.
 - `docs/infraestructura.md`: inspección, decisiones y pruebas realmente ejecutadas.
-- `data/`: reservado para el futuro CSV de usuarios; los CSV locales no se publican.
-- `ansible/`: reservado para futuros playbooks; todavía vacío.
+- `data/`: ejemplo público de 10 estudiantes y 2 docentes; CSV real privado excluido de Git.
+- `ansible/`: once playbooks independientes para los requisitos de la actividad.
+- `scripts/generar_csv_usuarios.py`: genera el CSV privado con contraseñas aleatorias.
+- `tests/`: comprobaciones de datos, seguridad de plantillas y fuentes.
+- `docs/automatizacion.md`: correspondencia con el enunciado y orden de ejecución.
+
+## Código de la actividad preparado
+
+Se han separado los objetivos del servidor y de los clientes conforme al
+enunciado: OpenLDAP, OU, grupos, usuarios CSV, NFS, homes, entregas, cliente LDAP,
+montajes, sudo y acceso. [Guía de automatización](docs/automatizacion.md).
+Los playbooks se publican antes de desplegar los servicios; todavía no se
+han comprobado LDAP, PAM, NFS ni permisos reales en las VMs.
+
+El ejemplo público contiene doce cuentas ficticias sin contraseñas. Para
+obtener el CSV privado que exige la entrega:
+
+```powershell
+python scripts/generar_csv_usuarios.py
+```
+
+Se crea `data/usuarios.csv`, excluido de Git. Entregar ese archivo por un medio
+privado; no escribir contraseñas en el ejemplo público. El generador impide
+sobrescribir credenciales existentes. GitHub Actions valida las fuentes y la
+sintaxis de Ansible sin conectarse a las VMs. Cuotas y caducidad opcionales
+no se han implementado.
 
 Las próximas fases incorporarán OpenLDAP, NFS y Ansible.
 No se configuran todavía PAM, usuarios académicos ni autenticación centralizada.

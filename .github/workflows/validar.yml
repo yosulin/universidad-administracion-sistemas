@@ -1,0 +1,39 @@
+name: Validar fuentes del laboratorio
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  fuentes:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Obtener la revision exacta del repositorio publico
+        env:
+          REPO_URL: https://github.com/${{ github.repository }}.git
+          REVISION: ${{ github.sha }}
+        run: |
+          git init .
+          git remote add origin "$REPO_URL"
+          git fetch --depth 1 origin "$REVISION"
+          git checkout --detach FETCH_HEAD
+
+      - name: Preparar las herramientas de validacion aisladas
+        run: |
+          python3 -m venv .venv
+          .venv/bin/python -m pip install -r tests/requirements.txt ansible-core==2.20.11
+          .venv/bin/ansible-galaxy collection install -r ansible/requirements.yml
+
+      - name: Comprobar CSV, contrasenas y fuentes
+        run: .venv/bin/python -m unittest discover -s tests -v
+
+      - name: Comprobar la sintaxis de todos los playbooks con Ansible
+        working-directory: ansible
+        run: |
+          for playbook in [0-9][0-9]_*.yml; do
+            ../.venv/bin/ansible-playbook --syntax-check "$playbook"
+          done

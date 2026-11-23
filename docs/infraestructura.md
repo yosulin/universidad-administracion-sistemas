@@ -313,3 +313,16 @@ La definición incluye las cuatro máquinas y el ajuste de red de Kali. En
 esta fase se probó la incorporación a las Debian existentes, no una destrucción
 y reconstrucción integral de las cuatro. No se instalaron OpenLDAP, NFS ni
 Ansible, ni se crearon inventarios, playbooks o usuarios académicos.
+
+## Preparación del código de la actividad (23/11/2026)
+
+Se incorporaron once playbooks de Ansible, cada uno con un objetivo, y el
+inventario académico de las cuatro VMs. Se prepararon un CSV público de
+ejemplo, un generador de credenciales privadas y pruebas de fuentes y datos.
+La guía de ejecución y la relación con el enunciado están en
+[automatizacion.md](automatizacion.md).
+
+Esta preparación no aplica los playbooks ni instala Ansible en las VMs o en
+el anfitrión. El nodo controlador sigue pendiente de elección. Los estados
+anteriores de fases 1 y 2 describen sus comprobaciones históricas; los servicios
+académicos, la autenticación real y las pruebas NFS/PAM siguen pendientes.

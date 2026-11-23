@@ -1,0 +1,98 @@
+---
+- name: Instalar y configurar el servidor OpenLDAP
+  hosts: servidores
+  become: true
+  tasks:
+    - name: Comprobar que se ha definido LAB_LDAP_ADMIN_PASSWORD
+      ansible.builtin.assert:
+        that: lab_admin_password | length >= 16
+      no_log: true
+
+    - name: Preparar las respuestas iniciales de slapd
+      ansible.builtin.debconf:
+        name: slapd
+        question: "{{ item.question }}"
+        value: "{{ item.value }}"
+        vtype: "{{ item.type }}"
+      loop:
+        - {question: slapd/no_configuration, value: 'false', type: boolean}
+        - {question: slapd/domain, value: '{{ lab_domain }}', type: string}
+        - {question: shared/organization, value: Universidad, type: string}
+        - {question: slapd/password1, value: '{{ lab_admin_password }}', type: password}
+        - {question: slapd/password2, value: '{{ lab_admin_password }}', type: password}
+      no_log: true
+
+    - name: Instalar OpenLDAP y sus dependencias
+      ansible.builtin.apt:
+        name: [slapd, ldap-utils, python3-ldap, openssl]
+        state: present
+        update_cache: true
+        cache_valid_time: 3600
+      environment:
+        DEBIAN_FRONTEND: noninteractive
+
+    - name: Crear el directorio de certificado y clave del servidor
+      ansible.builtin.file:
+        path: /etc/ldap/tls
+        state: directory
+        owner: root
+        group: openldap
+        mode: '0750'
+
+    - name: Generar un certificado local con la IP del servidor en SAN
+      ansible.builtin.command:
+        argv:
+          - openssl
+          - req
+          - -x509
+          - -newkey
+          - rsa:3072
+          - -nodes
+          - -days
+          - '730'
+          - -subj
+          - /CN=srv-universidad
+          - -addext
+          - 'subjectAltName=IP:{{ lab_server_ip }},DNS:srv-universidad'
+          - -keyout
+          - /etc/ldap/tls/servidor.key
+          - -out
+          - /etc/ldap/tls/servidor.crt
+        creates: /etc/ldap/tls/servidor.crt
+
+    - name: Proteger la clave TLS privada
+      ansible.builtin.file:
+        path: /etc/ldap/tls/servidor.key
+        owner: root
+        group: openldap
+        mode: '0640'
+
+    - name: Asegurar que slapd esta disponible para configurar cn=config
+      ansible.builtin.service:
+        name: slapd
+        state: started
+        enabled: true
+
+    - name: Habilitar StartTLS mediante el socket local y SASL EXTERNAL
+      community.general.ldap_attrs:
+        dn: cn=config
+        server_uri: ldapi:///
+        attributes:
+          olcTLSCertificateFile: /etc/ldap/tls/servidor.crt
+          olcTLSCertificateKeyFile: /etc/ldap/tls/servidor.key
+          olcTLSCACertificateFile: /etc/ldap/tls/servidor.crt
+        state: exact
+      notify: Reiniciar slapd
+
+    - name: Limitar los listeners a loopback y la red del laboratorio
+      ansible.builtin.lineinfile:
+        path: /etc/default/slapd
+        regexp: '^SLAPD_SERVICES='
+        line: 'SLAPD_SERVICES="ldap://127.0.0.1:389/ ldap://{{ lab_server_ip }}:389/ ldapi:///"'
+      notify: Reiniciar slapd
+
+  handlers:
+    - name: Reiniciar slapd
+      ansible.builtin.service:
+        name: slapd
+        state: restarted

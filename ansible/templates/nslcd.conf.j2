@@ -1,0 +1,12 @@
+uid nslcd
+gid nslcd
+uri ldap://{{ lab_server_ip }}/
+base {{ lab_base_dn }}
+base passwd ou=personas,{{ lab_base_dn }}
+base group ou=grupos,{{ lab_base_dn }}
+ldap_version 3
+ssl start_tls
+tls_reqcert demand
+tls_cacertfile /etc/ldap/universidad-ca.crt
+bind_timelimit 5
+timelimit 10

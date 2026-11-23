@@ -1,0 +1,46 @@
+---
+- name: Preparar los directorios y permisos de las entregas
+  hosts: servidores
+  become: true
+  tasks:
+    - name: Instalar las herramientas de ACL
+      ansible.builtin.apt:
+        name: acl
+        state: present
+        update_cache: true
+        cache_valid_time: 3600
+
+    - name: Validar las identidades sin conservar las contrasenas
+      ansible.builtin.set_fact:
+        cuentas_entregas: '{{ lab_accounts }}'
+      no_log: true
+
+    - name: Permitir a docentes listar entregas y a estudiantes atravesar el directorio
+      ansible.builtin.file:
+        path: '{{ lab_exports_root }}/entregas'
+        state: directory
+        owner: root
+        group: '{{ lab_roles.docente.gid | string }}'
+        mode: '0751'
+
+    - name: Crear una entrega por estudiante con grupo docente y setgid
+      ansible.builtin.file:
+        path: '{{ lab_exports_root }}/entregas/{{ item.usuario }}'
+        state: directory
+        owner: '{{ item.uidNumber | string }}'
+        group: '{{ lab_roles.docente.gid | string }}'
+        mode: '2750'
+      loop: '{{ cuentas_entregas | selectattr("rol", "equalto", "estudiante") | list }}'
+      loop_control:
+        label: '{{ item.usuario }}'
+
+    - name: Heredar lectura docente en los archivos nuevos de cada entrega
+      ansible.posix.acl:
+        path: '{{ lab_exports_root }}/entregas/{{ item.usuario }}'
+        default: true
+        etype: group
+        permissions: r-x
+        state: present
+      loop: '{{ cuentas_entregas | selectattr("rol", "equalto", "estudiante") | list }}'
+      loop_control:
+        label: '{{ item.usuario }}'

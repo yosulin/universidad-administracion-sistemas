@@ -1,0 +1,4 @@
+# Pseudorraiz NFSv4 y exportaciones limitadas a la red privada del laboratorio.
+{{ lab_exports_root }} {{ lab_network }}(ro,fsid=0,sync,no_subtree_check,root_squash)
+{{ lab_exports_root }}/homes {{ lab_network }}(rw,sync,no_subtree_check,root_squash)
+{{ lab_exports_root }}/entregas {{ lab_network }}(rw,sync,no_subtree_check,root_squash)

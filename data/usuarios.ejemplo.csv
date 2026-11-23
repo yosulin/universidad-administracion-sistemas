@@ -1,0 +1,13 @@
+usuario,nombre,apellidos,rol,contrasena_inicial,uidNumber
+estudiante01,Estudiante,Demo01,estudiante,,20001
+estudiante02,Estudiante,Demo02,estudiante,,20002
+estudiante03,Estudiante,Demo03,estudiante,,20003
+estudiante04,Estudiante,Demo04,estudiante,,20004
+estudiante05,Estudiante,Demo05,estudiante,,20005
+estudiante06,Estudiante,Demo06,estudiante,,20006
+estudiante07,Estudiante,Demo07,estudiante,,20007
+estudiante08,Estudiante,Demo08,estudiante,,20008
+estudiante09,Estudiante,Demo09,estudiante,,20009
+estudiante10,Estudiante,Demo10,estudiante,,20010
+docente01,Docente,Demo01,docente,,20011
+docente02,Docente,Demo02,docente,,20012

@@ -1,0 +1,32 @@
+---
+- name: Restringir las sesiones a los grupos academicos y administradores locales
+  hosts: clientes
+  become: true
+  tasks:
+    - name: Configurar la lista de acceso a sesiones
+      ansible.builtin.template:
+        src: access-universidad.conf.j2
+        dest: /etc/security/access-universidad.conf
+        owner: root
+        group: root
+        mode: '0644'
+
+    - name: Registrar un perfil PAM independiente para el control de acceso
+      ansible.builtin.copy:
+        dest: /usr/share/pam-configs/universidad-access
+        owner: root
+        group: root
+        mode: '0644'
+        content: |
+          Name: Acceso al laboratorio universitario
+          Default: yes
+          Priority: 256
+          Account-Type: Additional
+          Account:
+            required pam_access.so accessfile=/etc/security/access-universidad.conf nodefgroup
+
+    - name: Activar el perfil de control de acceso manteniendo la autenticacion existente
+      ansible.builtin.command: pam-auth-update --enable universidad-access --package
+      changed_when: false
+      environment:
+        DEBIAN_FRONTEND: noninteractive

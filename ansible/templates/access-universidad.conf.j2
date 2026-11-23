@@ -1,0 +1,4 @@
+# Primero los administradores locales autorizados, despues los grupos LDAP.
++ : {{ lab_local_admins | join(' ') }} : ALL
++ : (estudiantes) (docentes) : ALL
+- : ALL : ALL

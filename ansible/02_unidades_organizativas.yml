@@ -1,0 +1,17 @@
+---
+- name: Crear las unidades organizativas LDAP
+  hosts: servidores
+  become: true
+  tasks:
+    - name: Crear las OU de personas y grupos
+      community.general.ldap_entry:
+        server_uri: ldapi:///
+        bind_dn: '{{ lab_admin_dn }}'
+        bind_pw: '{{ lab_admin_password }}'
+        dn: 'ou={{ item }},{{ lab_base_dn }}'
+        objectClass: organizationalUnit
+        attributes:
+          ou: '{{ item }}'
+        state: present
+      loop: [personas, grupos]
+      no_log: true

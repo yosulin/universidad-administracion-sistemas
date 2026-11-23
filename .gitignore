@@ -36,6 +36,11 @@ vault-password*
 
 # Datos de usuarios: publicar solo ejemplos anonimizados en el futuro
 data/*.csv
+!data/usuarios.ejemplo.csv
+data/*.ldif
+ansible/.cache/
+__pycache__/
+*.pyc
 
 # Ejecucion y preferencias personales
 *.log
