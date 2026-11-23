@@ -59,6 +59,62 @@ vagrant --version
 
 ## Crear y utilizar el laboratorio
 
+### Desde otro PC Windows: lanzador de GitHub
+
+No hace falta tener previamente Git, Vagrant, VirtualBox ni el repositorio.
+Descargar el lanzador y ejecutarlo con PowerShell de 64 bits:
+
+```powershell
+$lanzador = Join-Path $env:TEMP 'universidad-iniciar-desde-github.ps1'
+Invoke-WebRequest 'https://raw.githubusercontent.com/yosulin/universidad-administracion-sistemas/main/iniciar-desde-github.ps1' -OutFile $lanzador -UseBasicParsing
+powershell.exe -ExecutionPolicy Bypass -File $lanzador
+```
+
+El lanzador instala Git, VirtualBox 7.2.22 y Vagrant 2.4.9 si faltan; añade
+el runtime Microsoft Visual C++ si VirtualBox lo necesita. Descarga desde
+fuentes oficiales y verifica las firmas; Git, VirtualBox y Vagrant también
+usan SHA256 fijados. Reutiliza las herramientas existentes compatibles, sin
+actualizarlas silenciosamente. La instalación requiere aceptar los avisos UAC.
+Si un instalador devuelve 3010, se detiene: reiniciar Windows cuando proceda
+y repetir el mismo comando. No reinicia automáticamente ni cambia Hyper-V,
+WSL2, VBS, firewall o la política global de ejecución de PowerShell.
+
+Después clona este repositorio público en
+`%USERPROFILE%\Laboratorios\universidad-administracion-sistemas`, obtiene main
+y ejecuta **su Vagrantfile** con `vagrant validate`, `vagrant up --provider=virtualbox`
+y `vagrant status`. No necesita cuenta GitHub ni GitHub CLI y no publica nada.
+Las VMs y sus recursos siguen definidos exclusivamente en el Vagrantfile;
+el lanzador solo prepara el PC y obtiene y ejecuta el código del repositorio.
+
+En ejecuciones posteriores actualiza main mediante fast-forward. Se detiene
+si hay cambios, commits locales, otra rama o un remoto diferente, conservándolo
+todo. No destruye VMs. Comprueba virtualización, memoria, disco y solapamientos
+de red antes de empezar; no cierra aplicaciones ni cambia redes ajenas.
+
+Opciones del lanzador:
+
+```powershell
+# Solo inspeccionar el PC, sin descargas ni cambios.
+powershell.exe -ExecutionPolicy Bypass -File $lanzador -SoloComprobar
+
+# Instalar dependencias, obtener el repositorio y validarlo, sin arrancar VMs.
+powershell.exe -ExecutionPolicy Bypass -File $lanzador -SoloPreparar
+
+# Para reutilizar una copia existente, indicar su directorio real.
+powershell.exe -ExecutionPolicy Bypass -File $lanzador -Directorio 'C:\Laboratorios\universidad-administracion-sistemas'
+```
+
+No ejecutar contra una segunda copia si las VMs del proyecto ya existen en
+ese PC: utilizar la carpeta original mediante `-Directorio`. El lanzador no
+instala OpenLDAP, NFS ni Ansible. Las pruebas funcionales de las VMs constan
+en `docs/infraestructura.md`; `vagrant up` no sustituye esas pruebas.
+Validación del lanzador: sintaxis y modo de inspección con Windows PowerShell
+5.1; clonación real desde GitHub y validación del Vagrantfile con herramientas
+ya instaladas. La instalación completa en un Windows limpio está pendiente
+de prueba; no se reinstalaron herramientas ni se crearon VMs para esta comprobación.
+
+### Uso manual desde el repositorio
+
 Ejecutar desde el directorio de este repositorio:
 
 ```powershell
