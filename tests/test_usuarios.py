@@ -97,6 +97,20 @@ class UsuariosTests(unittest.TestCase):
                 generate(self.template, target)
             self.assertEqual(content, target.read_text(encoding="utf-8"))
 
+    def test_password_pattern_is_applied_per_user_and_validated(self):
+        with tempfile.TemporaryDirectory() as folder:
+            source = ROOT / "data" / "usuarios.ejemplo.csv"
+            target = Path(folder) / "usuarios.csv"
+            generate(source, target, "Ficticia-{usuario}-prueba")
+            users = usuarios_csv(target.read_text(encoding="utf-8"))
+            for user in users:
+                self.assertEqual(user["contrasena_inicial"], f"Ficticia-{user['usuario']}-prueba")
+            for bad in ("sin-marcador-de-usuario", "{usuario}"):
+                rejected = Path(folder) / "rechazado.csv"
+                with self.assertRaises(ValueError):
+                    generate(source, rejected, bad)
+                self.assertFalse(rejected.exists())
+
     def test_expiry_date_is_expressed_in_days_since_epoch(self):
         self.assertEqual(dias_desde_epoch("1970-01-01"), 0)
         self.assertEqual(dias_desde_epoch("1970-01-02"), 1)

@@ -72,6 +72,11 @@ entregarse al profesor por un medio privado, separado del repositorio público.
 En Linux se crea con permisos 0600; en Windows revisar los permisos NTFS si
 la carpeta está compartida. Conservarlo para repetir la demostración.
 
+Para un laboratorio de prácticas que se va a eliminar, se pueden pedir
+contraseñas fáciles de recordar con una plantilla (mínimo 16 caracteres una vez
+sustituido `{usuario}`): `python3 scripts/generar_csv_usuarios.py --patron 'TEXTO-{usuario}-TEXTO'`.
+La plantilla elegida no se publica. No usar esta opción fuera de un laboratorio.
+
 Cabecera: usuario,nombre,apellidos,rol,contrasena_inicial,uidNumber. La columna
 adicional uidNumber fija la identidad numérica para LDAP y NFS. Se admiten
 exactamente 10 roles estudiante y 2 docente; UID únicos entre 20000 y 59999.
