@@ -1,15 +1,18 @@
 ---
-# OBJETIVO UNICO: crear los dos grupos LDAP academicos, estudiantes y docentes,
-# como posixGroup con GID numerico fijo. Los miembros se anaden en el
-# playbook 04. Requisito: playbook 02 (ou=grupos).
-- name: Crear los grupos LDAP academicos
+# Aqui creo los dos grupos que pide la practica, estudiantes y docentes. Los separo
+# porque luego no pueden hacer lo mismo: solo los docentes van a tener sudo y van a
+# poder leer las entregas de todos.
+# Los grupos se quedan vacios, a la gente la meto en el 04.
+# Antes tengo que haber pasado el 02, porque los guardo dentro de la OU grupos.
+- name: Crear los grupos de estudiantes y docentes en LDAP
   hosts: servidores
   become: true
   tasks:
-    # Paso unico. Se recorre lab_roles (group_vars/all.yml): estudiantes con
-    # GID 20000 y docentes con GID 20001. Un GID numerico estable es lo que
-    # luego usan NFS, las entregas y las cuotas en el servidor.
-    - name: Crear estudiantes y docentes con GID numerico estable
+    # Le pongo a cada grupo un numero fijo, 20000 a estudiantes y 20001 a docentes.
+    # Lo dejo fijo porque el servidor NFS no conoce los nombres de LDAP, solo mira
+    # los numeros para saber de quien es cada archivo. Los tengo apuntados en
+    # group_vars/all.yml.
+    - name: Crear los grupos estudiantes y docentes
       community.general.ldap_entry:
         server_uri: ldapi:///
         bind_dn: '{{ lab_admin_dn }}'
