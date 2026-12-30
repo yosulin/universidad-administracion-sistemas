@@ -107,6 +107,14 @@ class AnsibleSourcesTests(unittest.TestCase):
         self.assertLess(install, debconf)
         self.assertTrue(tasks[install]["ansible.builtin.apt"]["update_cache"])
 
+    def test_home_parent_directories_belong_to_root_before_creating_homes(self):
+        tasks = yaml.safe_load((ANSIBLE / "06_directorios_home.yml").read_text(encoding="utf-8"))[0]["tasks"]
+        parents, homes = [task for task in tasks if "ansible.builtin.file" in task]
+        self.assertEqual(parents["loop"], ["{{ lab_exports_root }}", "{{ lab_exports_root }}/homes"])
+        options = parents["ansible.builtin.file"]
+        self.assertEqual((options["owner"], options["group"], options["mode"]), ("root", "root", "0755"))
+        self.assertIn("item.usuario", homes["ansible.builtin.file"]["path"])
+
     def test_quota_limits_match_the_assignment(self):
         # Estudiantes: 50 MB blando y 60 MB duro. Docentes: 1 GB. Unidades: KiB.
         quotas = self.variables["lab_quotas"]

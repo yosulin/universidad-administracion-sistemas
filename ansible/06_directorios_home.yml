@@ -13,6 +13,20 @@
         cuentas_home: '{{ lab_accounts }}'
       no_log: true
 
+    # Previo al paso 2. Asegurar las carpetas contenedoras como root. Si no
+    # existieran (06 ejecutado antes que 05), Ansible las crearia con el
+    # propietario de la primera cuenta.
+    - name: Asegurar la raiz de exportaciones y la carpeta de homes
+      ansible.builtin.file:
+        path: '{{ item }}'
+        state: directory
+        owner: root
+        group: root
+        mode: '0755'
+      loop:
+        - '{{ lab_exports_root }}'
+        - '{{ lab_exports_root }}/homes'
+
     # Paso 2. Una carpeta por persona, privada (0700). El servidor no conoce
     # los usuarios de LDAP, por eso se asigna por UID/GID numerico: es el
     # mismo numero que el cliente ve en LDAP y lo que NFS compara.
