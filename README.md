@@ -166,6 +166,10 @@ La carpeta del repositorio no se comparte automáticamente con las VMs.
 
 ### Despliegue completo con un comando
 
+**Con doble clic:** descargar [instalar-laboratorio.cmd](instalar-laboratorio.cmd)
+(en GitHub, botón «Download raw file») y ejecutarlo. Hace lo mismo que el comando
+siguiente. Windows puede avisar por tratarse de un archivo descargado.
+
 En PowerShell de 64 bits, el mismo lanzador con `-Desplegar` crea las VMs y
 después aplica los playbooks 01 a 11:
 

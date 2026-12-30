@@ -6,3 +6,5 @@
 *.j2 text eol=lf
 *.cfg text eol=lf
 *.csv text eol=lf
+# El .cmd se descarga suelto desde GitHub: se guarda tal cual, con CRLF.
+*.cmd -text
