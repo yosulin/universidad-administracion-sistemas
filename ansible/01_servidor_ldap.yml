@@ -1,39 +1,42 @@
 ---
-# OBJETIVO UNICO: instalar y configurar el servidor OpenLDAP (slapd) en
-# srv-universidad, con cifrado StartTLS. No crea OU, grupos ni usuarios:
-# eso corresponde a los playbooks 02, 03 y 04.
-# Requiere la variable de entorno LAB_LDAP_ADMIN_PASSWORD en el nodo de control.
-- name: Instalar y configurar el servidor OpenLDAP
+# Con este playbook monto el servidor OpenLDAP en srv-universidad.
+# LDAP es donde voy a tener guardados a todos los usuarios. Asi los estudiantes y
+# los docentes entran en cualquier maquina del laboratorio con la misma cuenta y
+# no tengo que crearlos uno a uno en cada equipo.
+# Aqui solo dejo el servidor funcionando y cifrado. Las carpetas, los grupos y los
+# usuarios los creo despues, en el 02, el 03 y el 04.
+# Antes de lanzarlo tengo que poner la contrasena del administrador en la variable
+# LAB_LDAP_ADMIN_PASSWORD.
+- name: Montar el servidor OpenLDAP
   hosts: servidores
   become: true
   tasks:
-    # Paso 1. Detenerse antes de instalar nada si la contrasena del
-    # administrador LDAP falta o es corta. no_log evita mostrarla.
-    - name: Comprobar que se ha definido LAB_LDAP_ADMIN_PASSWORD
+    # Lo primero, miro que haya puesto la contrasena y que sea larga. Si no, paro
+    # aqui y no instalo nada a medias. Con no_log evito que salga en pantalla.
+    - name: Comprobar que tengo puesta la contrasena del administrador
       ansible.builtin.assert:
         that: lab_admin_password | length >= 16
       no_log: true
 
-    # Previo al paso 2. El modulo debconf consulta las respuestas guardadas con
-    # debconf-get-selections, que no viene en la imagen base. Sin este paquete
-    # el playbook falla al repetirlo.
-    - name: Instalar debconf-utils para el modulo debconf
+    # Este paquete no viene en la imagen de Debian. La primera vez me funciono sin
+    # el, pero al repetir el playbook fallaba, por eso lo instalo antes.
+    - name: Instalar debconf-utils, que lo necesito para el siguiente paso
       ansible.builtin.apt:
         name: debconf-utils
         state: present
         update_cache: true
         cache_valid_time: 3600
 
-    # El instalador de slapd borra las contrasenas guardadas en debconf despues
-    # de usarlas; volver a escribirlas marcaria un cambio en cada ejecucion.
-    - name: Consultar los paquetes instalados
+    # Miro si slapd ya esta instalado. Lo uso en el paso siguiente para no volver a
+    # contestar las preguntas de la instalacion si ya la hice.
+    - name: Mirar que paquetes tengo ya instalados
       ansible.builtin.package_facts:
         manager: apt
 
-    # Paso 2. Responder de antemano las preguntas del instalador de slapd
-    # (debconf) para que se instale sin dialogos: dominio, organizacion y
-    # contrasena del administrador.
-    - name: Preparar las respuestas iniciales de slapd
+    # Cuando instalas slapd a mano te va preguntando el dominio, la organizacion y
+    # la contrasena. Como aqui no hay nadie para contestar, le dejo las respuestas
+    # preparadas.
+    - name: Dejar contestadas las preguntas de la instalacion de slapd
       ansible.builtin.debconf:
         name: slapd
         question: "{{ item.question }}"
@@ -48,10 +51,10 @@
       when: "'slapd' not in ansible_facts.packages"
       no_log: true
 
-    # Paso 3. Instalar slapd y las herramientas necesarias: ldap-utils para
-    # consultas, python3-ldap para los modulos de Ansible y openssl para el
-    # certificado.
-    - name: Instalar OpenLDAP y sus dependencias
+    # Ahora si, instalo slapd, que es el servidor. Ademas instalo ldap-utils para
+    # poder hacer consultas, python3-ldap porque lo usa Ansible para hablar con
+    # LDAP y openssl para el certificado.
+    - name: Instalar OpenLDAP y lo que necesita
       ansible.builtin.apt:
         name: [slapd, ldap-utils, python3-ldap, openssl]
         state: present
@@ -60,9 +63,9 @@
       environment:
         DEBIAN_FRONTEND: noninteractive
 
-    # Paso 4. Carpeta para el certificado y la clave, legible solo por root y
-    # por el grupo del servicio (openldap).
-    - name: Crear el directorio de certificado y clave del servidor
+    # Creo una carpeta para el certificado y su clave. Solo entran root y el propio
+    # servicio de LDAP.
+    - name: Crear la carpeta donde guardo el certificado
       ansible.builtin.file:
         path: /etc/ldap/tls
         state: directory
@@ -70,10 +73,10 @@
         group: openldap
         mode: '0750'
 
-    # Paso 5. Generar un certificado autofirmado dentro del servidor. La IP y
-    # el nombre van en subjectAltName porque los clientes se conectan por IP
-    # y validan el certificado. "creates" evita regenerarlo si ya existe.
-    - name: Generar un certificado local con la IP del servidor en SAN
+    # Me hago yo mismo el certificado, que para un laboratorio me vale. Le meto la
+    # IP y el nombre porque los clientes se conectan por IP y comprueban que
+    # coincida. Si ya lo tengo hecho, no lo vuelvo a generar.
+    - name: Generar el certificado del servidor
       ansible.builtin.command:
         argv:
           - openssl
@@ -94,26 +97,27 @@
           - /etc/ldap/tls/servidor.crt
         creates: /etc/ldap/tls/servidor.crt
 
-    # Paso 6. La clave privada solo la leen root y el servicio openldap.
-    - name: Proteger la clave TLS privada
+    # La clave privada no la puede leer cualquiera, solo root y el servicio.
+    - name: Proteger la clave privada
       ansible.builtin.file:
         path: /etc/ldap/tls/servidor.key
         owner: root
         group: openldap
         mode: '0640'
 
-    # Paso 7. slapd debe estar en marcha para poder modificar su propia
-    # configuracion (cn=config) por el socket local.
-    - name: Asegurar que slapd esta disponible para configurar cn=config
+    # Para cambiarle la configuracion necesito que slapd este en marcha, asi que lo
+    # arranco y lo dejo puesto para que arranque solo con la maquina.
+    - name: Asegurarme de que slapd esta arrancado
       ansible.builtin.service:
         name: slapd
         state: started
         enabled: true
 
-    # Paso 8. Indicar a slapd el certificado y la clave. Se usa el socket
-    # local ldapi:/// con SASL EXTERNAL (identidad de root), sin contrasena.
-    # El certificado hace tambien de CA porque es autofirmado.
-    - name: Habilitar StartTLS mediante el socket local y SASL EXTERNAL
+    # Aqui le digo a slapd que certificado y que clave tiene que usar, para que las
+    # contrasenas no viajen en claro por la red. Entro como root por el socket
+    # local, asi no me hace falta contrasena. El certificado tambien hace de CA
+    # porque lo he firmado yo.
+    - name: Activar el cifrado con mi certificado
       community.general.ldap_attrs:
         dn: cn=config
         server_uri: ldapi:///
@@ -124,9 +128,9 @@
         state: exact
       notify: Reiniciar slapd
 
-    # Paso 9. Limitar donde escucha slapd: bucle local, la IP privada del
-    # laboratorio y el socket local. No queda expuesto por la red NAT.
-    - name: Limitar los listeners a loopback y la red del laboratorio
+    # Hago que LDAP solo escuche en la propia maquina y en la red del laboratorio.
+    # Por la otra tarjeta, la que sale a Internet, no lo quiero abierto.
+    - name: Limitar por donde escucha LDAP
       ansible.builtin.lineinfile:
         path: /etc/default/slapd
         regexp: '^SLAPD_SERVICES='
@@ -134,7 +138,7 @@
       notify: Reiniciar slapd
 
   handlers:
-    # Se ejecuta una sola vez al final, solo si los pasos 8 o 9 cambiaron algo.
+    # Reinicio slapd para que coja los cambios. Solo pasa si he cambiado algo arriba.
     - name: Reiniciar slapd
       ansible.builtin.service:
         name: slapd
