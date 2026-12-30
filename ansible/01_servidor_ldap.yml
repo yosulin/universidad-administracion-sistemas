@@ -24,6 +24,12 @@
         update_cache: true
         cache_valid_time: 3600
 
+    # El instalador de slapd borra las contrasenas guardadas en debconf despues
+    # de usarlas; volver a escribirlas marcaria un cambio en cada ejecucion.
+    - name: Consultar los paquetes instalados
+      ansible.builtin.package_facts:
+        manager: apt
+
     # Paso 2. Responder de antemano las preguntas del instalador de slapd
     # (debconf) para que se instale sin dialogos: dominio, organizacion y
     # contrasena del administrador.
@@ -39,6 +45,7 @@
         - {question: shared/organization, value: Universidad, type: string}
         - {question: slapd/password1, value: '{{ lab_admin_password }}', type: password}
         - {question: slapd/password2, value: '{{ lab_admin_password }}', type: password}
+      when: "'slapd' not in ansible_facts.packages"
       no_log: true
 
     # Paso 3. Instalar slapd y las herramientas necesarias: ldap-utils para

@@ -107,6 +107,11 @@ class AnsibleSourcesTests(unittest.TestCase):
         self.assertLess(install, debconf)
         self.assertTrue(tasks[install]["ansible.builtin.apt"]["update_cache"])
 
+    def test_slapd_is_only_preseeded_before_its_first_installation(self):
+        tasks = yaml.safe_load((ANSIBLE / "01_servidor_ldap.yml").read_text(encoding="utf-8"))[0]["tasks"]
+        debconf = next(task for task in tasks if "ansible.builtin.debconf" in task)
+        self.assertEqual(debconf["when"], "'slapd' not in ansible_facts.packages")
+
     def test_home_parent_directories_belong_to_root_before_creating_homes(self):
         tasks = yaml.safe_load((ANSIBLE / "06_directorios_home.yml").read_text(encoding="utf-8"))[0]["tasks"]
         parents, homes = [task for task in tasks if "ansible.builtin.file" in task]
