@@ -204,7 +204,8 @@ class AnsibleSourcesTests(unittest.TestCase):
 
     # cmd.exe necesita CRLF y el archivo se descarga tal cual desde GitHub.
     def test_double_click_files_use_windows_line_endings(self):
-        for name in ("instalar-laboratorio.cmd", "limpiar-laboratorio.cmd"):
+        for name in ("instalar-laboratorio.cmd", "limpiar-laboratorio.cmd",
+                     "diagnostico-laboratorio.cmd"):
             content = (ROOT / name).read_bytes()
             self.assertEqual(content.count(b"\n"), content.count(b"\r\n"), name)
 
