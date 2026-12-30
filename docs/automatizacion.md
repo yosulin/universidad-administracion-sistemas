@@ -15,11 +15,11 @@ de VMs penaliza 3 puntos, y mencionar esta lectura al inicio del vídeo.
 - **OK:** código separado por responsabilidad, CSV de ejemplo sin secretos,
   generador del CSV privado y pruebas de fuentes y datos. Todos los scripts
   están comentados paso a paso.
-- **OK (solo fuentes):** requisitos opcionales de cuotas y caducidad
-  (playbooks 12 a 14) y cuenta de prueba para la demostración de acceso (15).
-- **PENDIENTE:** aplicar los playbooks y comprobar LDAP, PAM, NFS, cuotas,
-  caducidad y permisos en las VMs. No confundir validación de fuentes con
-  funcionamiento real: ningún playbook se ha ejecutado todavía contra las VMs.
+- **OK (30/12/2026):** playbooks 01 a 11 aplicados en las cuatro VMs, sin cambios
+  al repetirlos, y pruebas 1 a 7 superadas en lab01, lab02 y lab03. El 15 se
+  usó para la prueba 6 y la cuenta se retiró después.
+- **PENDIENTE:** cuotas y caducidad (12 a 14), y un despliegue completo desde
+  cero con el código final.
 
 Vagrant conserva toda la definición de las cuatro VMs. Ansible configurará
 sus servicios. El lanzador Windows solo obtiene GitHub y ejecuta Vagrant;
@@ -100,8 +100,7 @@ La clave TLS se genera exclusivamente dentro del servidor y no se copia a Git.
 
 ## Preparar el nodo de control
 
-Todavía no se ha instalado el controlador. **Propuesta:** usar `srv-universidad`
-como nodo de control. Ya está en 192.168.200.0/24, tiene SSH a las otras tres
+El nodo de control es `srv-universidad`. Ya está en 192.168.200.0/24, tiene SSH a las otras tres
 VMs y Debian 13 aporta Python 3.13. Si se prefiere otro nodo, debe ser Linux con
 Python 3.12 o posterior, acceso a esa red y SSH a las cuatro VMs. No ejecutar
 Ansible directamente en Windows (ansible-core no admite Windows como controlador).
@@ -118,6 +117,19 @@ source ~/.venvs/universidad/bin/activate
 El script crea el entorno aislado, instala ansible-core 2.20.11 y las colecciones
 fijadas en requirements.yml, y avisa de las claves o del CSV que falten.
 
+Si Ansible Galaxy no responde (devolvió 503 el 30/12/2026), las mismas versiones
+se pueden instalar desde sus repositorios oficiales y repetir el script:
+
+```bash
+~/.venvs/universidad/bin/ansible-galaxy collection install \
+  git+https://github.com/ansible-collections/community.general.git,12.0.0 \
+  git+https://github.com/ansible-collections/ansible.posix.git,2.1.0
+```
+
+En lugar de `git clone` se puede llevar el código desde Windows con
+`git archive` y `vagrant upload`; así se hizo en la prueba del 30/12/2026, y las
+claves y el CSV también se copiaron con `vagrant upload`.
+
 Desde Windows, en la carpeta del repositorio, se llevan al controlador las claves
 de cada VM (`.vagrant/machines/NOMBRE/virtualbox/private_key`) y el CSV privado,
 sin Git ni scp. Cada llamada copia un archivo con permisos 0600:
@@ -130,13 +142,13 @@ foreach ($vm in 'srv-universidad','lab01','lab02','lab03') {
 ```
 
 Se puede cambiar lab_ssh_key_dir mediante variables. No publicar estas claves ni
-habilitar agent forwarding. Esta preparación **no se ha ejecutado todavía**
-contra las VMs; los scripts se han comprobado solo con análisis de sintaxis y
-con `-WhatIf`.
+habilitar agent forwarding. `preparar_controlador.sh` se ha ejecutado en el
+servidor; `copiar_archivo_privado_a_vm.ps1` solo se ha comprobado con `-WhatIf`.
 
 Comprobar las huellas de los servidores y registrar las conexiones SSH
 confiables antes de usar Ansible. Se mantiene la comprobación de claves de
-host. El usuario de conexión es el administrador local vagrant con sudo.
+host. Las tres Debian comparten la misma clave de host porque viene en la
+imagen base. El usuario de conexión es el administrador local vagrant con sudo.
 El CSV privado también debe estar en data/ del checkout del controlador;
 no se descarga desde GitHub.
 
@@ -186,7 +198,7 @@ unset LAB_TEST_USER_PASSWORD
 
 ## Qué comprobar en las VMs y mostrar en el vídeo
 
-Estas pruebas están **PENDIENTES**, hasta aplicar la configuración:
+Las pruebas 1 a 7 se superaron el 30/12/2026; las opcionales 8 y 9 están **PENDIENTES**:
 
 1. `getent passwd estudiante01` y `id docente01` en los tres clientes.
 2. Inicio SSH real con las contraseñas privadas de estudiante y docente.
@@ -214,7 +226,7 @@ Estas pruebas están **PENDIENTES**, hasta aplicar la configuración:
    mostrando; un docente sí entra. Repetir el playbook 14 sin `-e` para
    restaurar el 31/07/2027.
 
-La configuración no ha superado todavía estas pruebas. El vídeo final debe
+El vídeo final debe
 mostrar código, ejecución y pruebas reales, sin enseñar contraseñas o claves.
 Reservar tiempo para la explicación y mantener su duración dentro de 7 minutos.
 Guion con tiempos y comandos: [guion_video.md](guion_video.md).

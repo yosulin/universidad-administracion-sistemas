@@ -326,3 +326,40 @@ Esta preparación no aplica los playbooks ni instala Ansible en las VMs o en
 el anfitrión. El nodo controlador sigue pendiente de elección. Los estados
 anteriores de fases 1 y 2 describen sus comprobaciones históricas; los servicios
 académicos, la autenticación real y las pruebas NFS/PAM siguen pendientes.
+
+## Fase 3: despliegue y pruebas con Ansible (30/12/2026)
+
+Antes de empezar se guardó en las cuatro VMs el snapshot `antes-ansible`.
+Controlador: srv-universidad, ansible-core 2.20.11, community.general 12.0.0 y
+ansible.posix 2.1.0. Se verificó la huella de cada clave de host con
+`vagrant ssh` antes de registrarla.
+
+| Comprobación | Estado | Resultado |
+|---|---|---|
+| ansible all -m ping | OK | Las cuatro responden |
+| Playbooks 01 a 11 | OK | Aplicados en orden; tras las correcciones, una pasada completa sin cambios |
+| Identidades LDAP | OK | getent passwd estudiante01 e id docente01 en los tres clientes |
+| Inicio SSH con contraseña | OK | Estudiante y docente; una contraseña errónea se rechaza |
+| Homes por NFS | OK | Un archivo creado en cada cliente se lee desde los tres |
+| sudo | OK | Estudiante denegado; docente autorizado solo con contraseña |
+| Entregas | OK | Propietario lee y escribe; docente solo lee; otro estudiante no accede |
+| Cuenta fuera de los grupos | OK | pam_access la rechaza en los tres; cuenta retirada después |
+| Reinicio de las VMs | OK | vagrant reload; servicios activos, montajes en rw e inicios de sesión correctos |
+| Cuotas y caducidad (12 a 14) | PENDIENTE | No aplicados |
+| Despliegue desde cero con el código final | PENDIENTE | No repetido desde el snapshot |
+
+Los inicios de sesión se probaron por SSH desde cada cliente a su propio
+127.0.0.1, no desde el anfitrión ni con sesión gráfica.
+
+Incidencias corregidas en el código:
+
+1. 01 fallaba al repetirlo: faltaba debconf-utils.
+2. 06 ejecutado antes que 05 dejaba homes a nombre de una cuenta (corregido y
+   cubierto por una prueba de fuentes; ese orden no se ha ensayado en las VMs).
+3. 01 marcaba cambios en cada ejecución: ahora solo preconfigura slapd si no
+   está instalado.
+4. Homes y entregas se montaban pero eran de solo lectura: la exportación
+   `fsid=0` en `ro` se aplicaba también a las subcarpetas.
+
+Ansible Galaxy respondió 503 durante la instalación; las colecciones se
+instalaron desde sus repositorios oficiales en GitHub.

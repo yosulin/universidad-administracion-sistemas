@@ -6,8 +6,8 @@ funcionando. **No grabar el despliegue desde cero** (descarga imágenes y puede
 pedir reinicios): grabar con el laboratorio ya construido y los playbooks
 aplicados, y ejecutar en directo solo un playbook corto como ejemplo.
 
-> Estado: las pruebas de este guion están **pendientes** hasta aplicar los
-> playbooks en las VMs. No mostrar contraseñas ni claves en pantalla
+> Estado: las demostraciones 1 a 4 se comprobaron el 30/12/2026; las de cuota y
+> caducidad están **pendientes**. No mostrar contraseñas ni claves en pantalla
 > (`read -s`, y pegar las contraseñas sin que se vean).
 
 ## Preparación antes de grabar

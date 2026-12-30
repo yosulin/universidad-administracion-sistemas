@@ -9,24 +9,20 @@ Repositorio público: [yosulin/universidad-administracion-sistemas](https://gith
 
 | Máquina | Sistema | Función prevista | vCPU | RAM | IP privada |
 |---|---|---|---:|---:|---|
-| srv-universidad | Debian 13 | OpenLDAP y NFS previstos | 2 | 2048 MB | 192.168.200.10 |
+| srv-universidad | Debian 13 | OpenLDAP y NFS | 2 | 2048 MB | 192.168.200.10 |
 | lab01 | Debian 13 | Cliente | 1 | 1024 MB | 192.168.200.21 |
 | lab02 | Debian 13 | Cliente | 1 | 1024 MB | 192.168.200.22 |
 | lab03 | Kali Linux Rolling | Cliente | 1 | 2048 MB | 192.168.200.23 |
 
-**Estado de fase 2: cuatro VMs desplegadas y comprobadas.**
-SSH, sudo y Python 3 funcionan en las cuatro; la comunicación privada se
-probó en ambas direcciones entre todos los pares. Kali también superó DNS,
-Internet y el ciclo `vagrant halt lab03` / `vagrant up lab03`, conservando IP,
-hostname y acceso. Las cuatro se dejan arrancadas. Las comprobaciones de
-fase 1 y las incidencias de fase 2 constan en `docs/infraestructura.md`.
-Los servicios académicos de las fases siguientes todavía no se han desplegado.
+**Estado (30/12/2026): playbooks 01 a 11 aplicados y probados en las cuatro VMs.**
+LDAP, montajes NFS, sudo, entregas y control de acceso funcionan en lab01,
+lab02 y lab03, también después de reiniciar las VMs. Las cuotas y la caducidad
+(12 a 14) siguen sin aplicar. Detalle en `docs/infraestructura.md`.
 
 Vagrant define y despliega las VMs, sus imágenes, recursos y redes. Ansible
-instalará y configurará los sistemas y servicios en fases posteriores, con
+instala y configura los sistemas y servicios con
 playbooks separados por responsabilidad. GitHub conserva el código para
-reconstruir el laboratorio. El nodo controlador Ansible se elegirá en la
-siguiente fase; `ansible/` contiene ya los playbooks preparados, todavía sin aplicar.
+reconstruir el laboratorio. El nodo controlador de Ansible es `srv-universidad`.
 
 ## Requisitos e instalación
 
@@ -191,14 +187,12 @@ ajenas al proyecto ni borrar la imagen base si otros proyectos la utilizan.
 - `docs/guion_video.md`: guion del vídeo de 7 minutos con comandos y demostraciones.
 - `docs/diagrama-lanzador.md`: diagrama Mermaid de lo que hace `iniciar-desde-github.ps1`.
 
-## Código de la actividad preparado
+## Código de la actividad
 
 Se han separado los objetivos del servidor y de los clientes conforme al
 enunciado: OpenLDAP, OU, grupos, usuarios CSV, NFS, homes, entregas, cliente LDAP,
 montajes, sudo y acceso, además de las cuotas y la caducidad opcionales.
 [Guía de automatización](docs/automatizacion.md).
-Los playbooks se publican antes de desplegar los servicios; todavía no se
-han comprobado LDAP, PAM, NFS, cuotas ni permisos reales en las VMs.
 Se despliegan 4 VMs (las 3 del laboratorio más el servidor); ver la
 interpretación del enunciado en la guía.
 
@@ -215,6 +209,4 @@ sobrescribir credenciales existentes. GitHub Actions valida las fuentes y la
 sintaxis de Ansible sin conectarse a las VMs. Las cuotas y la caducidad
 opcionales están escritas (playbooks 12 a 14) pero sin aplicar ni probar.
 
-La siguiente fase aplicará los playbooks con Ansible desde un nodo de control.
-Todavía no se configuran en las VMs LDAP, NFS, PAM ni los usuarios académicos.
 No subir `.vagrant/`, discos, imágenes, claves privadas ni contraseñas.
