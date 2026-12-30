@@ -14,6 +14,16 @@
         that: lab_admin_password | length >= 16
       no_log: true
 
+    # Previo al paso 2. El modulo debconf consulta las respuestas guardadas con
+    # debconf-get-selections, que no viene en la imagen base. Sin este paquete
+    # el playbook falla al repetirlo.
+    - name: Instalar debconf-utils para el modulo debconf
+      ansible.builtin.apt:
+        name: debconf-utils
+        state: present
+        update_cache: true
+        cache_valid_time: 3600
+
     # Paso 2. Responder de antemano las preguntas del instalador de slapd
     # (debconf) para que se instale sin dialogos: dominio, organizacion y
     # contrasena del administrador.

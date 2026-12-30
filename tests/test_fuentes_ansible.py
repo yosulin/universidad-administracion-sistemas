@@ -99,6 +99,14 @@ class AnsibleSourcesTests(unittest.TestCase):
                        ("lab_admin_password", "contrasena_inicial", "lab_test_user_password")):
                     self.assertTrue(task.get("no_log"), task["name"])
 
+    def test_debconf_utils_is_installed_before_using_debconf(self):
+        tasks = yaml.safe_load((ANSIBLE / "01_servidor_ldap.yml").read_text(encoding="utf-8"))[0]["tasks"]
+        install = next(i for i, task in enumerate(tasks)
+                       if task.get("ansible.builtin.apt", {}).get("name") == "debconf-utils")
+        debconf = next(i for i, task in enumerate(tasks) if "ansible.builtin.debconf" in task)
+        self.assertLess(install, debconf)
+        self.assertTrue(tasks[install]["ansible.builtin.apt"]["update_cache"])
+
     def test_quota_limits_match_the_assignment(self):
         # Estudiantes: 50 MB blando y 60 MB duro. Docentes: 1 GB. Unidades: KiB.
         quotas = self.variables["lab_quotas"]
