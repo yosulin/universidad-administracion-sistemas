@@ -25,7 +25,7 @@ command -v python3 >/dev/null || { echo "ERROR: falta python3." >&2; exit 1; }
 python3 -c 'import sys; sys.exit(0 if sys.version_info >= (3, 12) else 1)' \
   || { echo "ERROR: se necesita Python 3.12 o posterior." >&2; exit 1; }
 
-# --- Paso 3. Instalar venv/pip solo si faltan (unico paso con sudo) ---
+# --- Paso 3. Instalar venv/pip solo si faltan (con sudo) ---
 if ! python3 -c 'import venv, ensurepip' 2>/dev/null; then
   echo "Instalando python3-venv con apt..."
   sudo apt-get update
@@ -38,7 +38,15 @@ python3 -m venv "$VENV"
 "$VENV/bin/python" -m pip install --quiet "ansible-core==$ANSIBLE_CORE"
 
 # --- Paso 5. Instalar las colecciones de Ansible con versiones fijadas ---
-"$VENV/bin/ansible-galaxy" collection install -r "$RAIZ/ansible/requirements.yml"
+# Si Galaxy no responde, se usan los repositorios oficiales de GitHub (con git).
+if ! "$VENV/bin/ansible-galaxy" collection install -r "$RAIZ/ansible/requirements.yml"; then
+  echo "Galaxy no responde; instalando las mismas versiones desde GitHub..."
+  if ! command -v git >/dev/null; then
+    sudo apt-get update
+    sudo apt-get install -y git
+  fi
+  "$VENV/bin/ansible-galaxy" collection install -r "$RAIZ/ansible/requirements-github.yml"
+fi
 
 # --- Paso 6. Preparar la carpeta de claves con permisos privados ---
 mkdir -p "$CLAVES"

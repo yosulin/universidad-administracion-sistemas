@@ -117,14 +117,9 @@ source ~/.venvs/universidad/bin/activate
 El script crea el entorno aislado, instala ansible-core 2.20.11 y las colecciones
 fijadas en requirements.yml, y avisa de las claves o del CSV que falten.
 
-Si Ansible Galaxy no responde (devolvió 503 el 30/12/2026), las mismas versiones
-se pueden instalar desde sus repositorios oficiales y repetir el script:
-
-```bash
-~/.venvs/universidad/bin/ansible-galaxy collection install \
-  git+https://github.com/ansible-collections/community.general.git,12.0.0 \
-  git+https://github.com/ansible-collections/ansible.posix.git,2.1.0
-```
+Si Ansible Galaxy no responde (devolvió 503 el 30/12/2026), el script y GitHub
+Actions instalan las mismas versiones desde sus repositorios oficiales, con
+`ansible/requirements-github.yml`.
 
 En lugar de `git clone` se puede llevar el código desde Windows con
 `git archive` y `vagrant upload`; así se hizo en la prueba del 30/12/2026, y las

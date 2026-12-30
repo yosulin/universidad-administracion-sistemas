@@ -124,6 +124,15 @@ class AnsibleSourcesTests(unittest.TestCase):
         for name in ("homes", "entregas"):
             self.assertIn(":{{ lab_exports_root }}/" + name, automount)
 
+    def test_github_fallback_pins_the_same_collection_versions(self):
+        def load(name):
+            return yaml.safe_load((ANSIBLE / name).read_text(encoding="utf-8"))["collections"]
+
+        galaxy = {item["name"]: item["version"] for item in load("requirements.yml")}
+        github = {item["name"].split("/")[-1].removesuffix(".git"): item["version"]
+                  for item in load("requirements-github.yml")}
+        self.assertEqual(galaxy, github)
+
     def test_home_parent_directories_belong_to_root_before_creating_homes(self):
         tasks = yaml.safe_load((ANSIBLE / "06_directorios_home.yml").read_text(encoding="utf-8"))[0]["tasks"]
         parents, homes = [task for task in tasks if "ansible.builtin.file" in task]
