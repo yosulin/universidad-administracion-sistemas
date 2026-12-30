@@ -1,0 +1,42 @@
+---
+# OBJETIVO UNICO: crear (o retirar) una cuenta LDAP valida que NO pertenece a
+# estudiantes ni docentes, para demostrar que pam_access le niega la sesion.
+# No forma parte de los 12 usuarios del CSV y debe retirarse despues:
+#   export LAB_TEST_USER_PASSWORD='...'   (minimo 16 caracteres, no se guarda)
+#   ansible-playbook 15_usuario_prueba_sin_grupo.yml                       # crear
+#   ansible-playbook 15_usuario_prueba_sin_grupo.yml -e lab_test_user_state=absent   # retirar
+- name: Crear o retirar la cuenta de prueba fuera de los grupos academicos
+  hosts: servidores
+  become: true
+  tasks:
+    # Paso 1. Al crear, exigir una contrasena larga desde el entorno. Al
+    # retirar no se necesita, por eso la comprobacion solo aplica a "present".
+    - name: Comprobar la contrasena de la cuenta de prueba
+      ansible.builtin.assert:
+        that: lab_test_user_password | length >= 16
+      when: lab_test_user_state == 'present'
+      no_log: true
+
+    # Paso 2. Una unica tarea sirve para crear y para borrar: el estado lo
+    # decide lab_test_user_state. La cuenta usa un GID propio (59999) que no es
+    # ni estudiantes (20000) ni docentes (20001) y no se anade a memberUid.
+    - name: Aplicar el estado de la cuenta de prueba en LDAP
+      community.general.ldap_entry:
+        server_uri: ldapi:///
+        bind_dn: '{{ lab_admin_dn }}'
+        bind_pw: '{{ lab_admin_password }}'
+        dn: 'uid={{ lab_test_user.usuario }},ou=personas,{{ lab_base_dn }}'
+        objectClass: [inetOrgPerson, posixAccount, shadowAccount]
+        attributes:
+          uid: '{{ lab_test_user.usuario }}'
+          cn: Usuario de prueba
+          givenName: Usuario
+          sn: Prueba
+          uidNumber: '{{ lab_test_user.uid | string }}'
+          gidNumber: '{{ lab_test_user.gid | string }}'
+          homeDirectory: '{{ lab_home_root }}/{{ lab_test_user.usuario }}'
+          loginShell: /bin/bash
+          userPassword: '{{ lab_test_user_password | ldap_ssha }}'
+          shadowLastChange: '{{ (ansible_facts.date_time.epoch | int / 86400) | int | string }}'
+        state: '{{ lab_test_user_state }}'
+      no_log: true

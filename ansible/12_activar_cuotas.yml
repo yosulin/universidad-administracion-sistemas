@@ -1,0 +1,69 @@
+---
+# OBJETIVO UNICO: dejar activas las cuotas de usuario en el servidor (opcional
+# del enunciado). Los limites por persona se fijan en 13_asignar_cuotas.yml.
+# Se ejecuta en srv-universidad, donde se guardan los homes y las entregas.
+- name: Activar las cuotas de usuario en el sistema de archivos del servidor
+  hosts: servidores
+  become: true
+  tasks:
+    # Paso 1. Las cuotas clasicas (aquota.user) solo se soportan aqui en ext4,
+    # que es el sistema de archivos de la imagen bento/debian-13. Si no lo
+    # fuese, se detiene el playbook con un mensaje claro antes de cambiar nada.
+    - name: Comprobar que el sistema de archivos raiz es ext4
+      ansible.builtin.assert:
+        that: >-
+          ansible_facts.mounts | selectattr('mount', 'equalto', '/')
+          | map(attribute='fstype') | list | first | default('') == 'ext4'
+        fail_msg: La raiz del servidor no es ext4; este playbook no aplica cuotas.
+
+    # Paso 2. Paquete que aporta quotacheck, quotaon, setquota y repquota.
+    - name: Instalar las herramientas de cuotas
+      ansible.builtin.apt:
+        name: quota
+        state: present
+        update_cache: true
+        cache_valid_time: 3600
+
+    # Paso 3. Hace permanente la opcion usrquota en /etc/fstab. La expresion
+    # solo toca la linea de "/" y solo si todavia no contiene usrquota, de modo
+    # que repetir el playbook no duplica la opcion.
+    - name: Anadir usrquota a la linea de / en /etc/fstab
+      ansible.builtin.replace:
+        path: /etc/fstab
+        regexp: '^(\S+\s+/\s+ext4\s+)(?!\S*usrquota)(\S+)(.*)$'
+        replace: '\1\2,usrquota\3'
+
+    # Paso 4. Aplica la opcion al montaje en marcha, sin reiniciar el servidor.
+    # Solo se ejecuta si el kernel todavia no ve usrquota en "/".
+    - name: Remontar / para que el kernel admita cuotas de usuario
+      ansible.posix.mount:
+        path: /
+        state: remounted
+      when: >-
+        'usrquota' not in (ansible_facts.mounts | selectattr('mount', 'equalto', '/')
+        | map(attribute='options') | list | first | default(''))
+
+    # Paso 5. Crea el fichero de contabilidad /aquota.user escaneando el disco.
+    # -c crea, -u usuarios, -m evita remontar en solo lectura una raiz en uso.
+    - name: Crear el fichero de contabilidad de cuotas
+      ansible.builtin.command: quotacheck -cum /
+      args:
+        creates: /aquota.user
+
+    # Paso 6. Consulta si el kernel ya cuenta cuotas; no falla ni cambia nada.
+    - name: Consultar el estado de las cuotas de usuario
+      ansible.builtin.command: quotaon -pu /
+      register: estado_cuotas
+      changed_when: false
+      failed_when: false
+
+    # Paso 7. Enciende la contabilidad solo si estaba apagada ("is off").
+    - name: Activar las cuotas de usuario
+      ansible.builtin.command: quotaon -u /
+      when: "'is off' in estado_cuotas.stdout"
+
+    # Paso 8. Que se vuelvan a activar tras reiniciar el servidor.
+    - name: Activar las cuotas al arrancar
+      ansible.builtin.service:
+        name: quota
+        enabled: true

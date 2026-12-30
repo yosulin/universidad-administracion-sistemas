@@ -12,6 +12,7 @@ sys.path.insert(0, str(ROOT / "ansible" / "filter_plugins"))
 sys.path.insert(0, str(ROOT / "scripts"))
 from usuarios import FIELDS, usuarios_csv
 from ldap_ssha import ldap_ssha
+from fechas import dias_desde_epoch
 from generar_csv_usuarios import generate
 
 
@@ -95,6 +96,19 @@ class UsuariosTests(unittest.TestCase):
             with self.assertRaises(FileExistsError):
                 generate(self.template, target)
             self.assertEqual(content, target.read_text(encoding="utf-8"))
+
+    def test_expiry_date_is_expressed_in_days_since_epoch(self):
+        self.assertEqual(dias_desde_epoch("1970-01-01"), 0)
+        self.assertEqual(dias_desde_epoch("1970-01-02"), 1)
+        self.assertEqual(dias_desde_epoch("2027-07-31"), 21030)
+        # Una fecha pasada, usada para forzar una cuenta caducada, es positiva y menor.
+        self.assertLess(dias_desde_epoch("2026-01-01"), dias_desde_epoch("2027-07-31"))
+
+    def test_invalid_expiry_date_is_rejected(self):
+        for value in ("31/07/2027", "2027-13-01", "", "manana"):
+            with self.subTest(value=value):
+                with self.assertRaises(ValueError):
+                    dias_desde_epoch(value)
 
     def test_ssha_is_verifiable_and_uses_unique_salts(self):
         value = "Frase de prueba Unicode: \u00f1"

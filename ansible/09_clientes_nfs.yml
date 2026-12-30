@@ -1,8 +1,13 @@
 ---
+# OBJETIVO UNICO: montar por NFS, en los tres clientes y mediante autofs, los
+# homes (/home/universidad) y la carpeta de entregas (/srv/entregas) del
+# servidor. Requisitos: playbooks 05, 06 y 07.
 - name: Montar los directorios NFS en los clientes mediante autofs
   hosts: clientes
   become: true
   tasks:
+    # Paso 1. nfs-common es el cliente NFS y autofs monta bajo demanda
+    # (pista del enunciado).
     - name: Instalar cliente NFS y automontaje
       ansible.builtin.apt:
         name: [nfs-common, autofs]
@@ -10,12 +15,16 @@
         update_cache: true
         cache_valid_time: 3600
 
+    # Paso 2. Crear los puntos de montaje solo si faltan; si ya estan
+    # montados no se cambian sus permisos (son los del servidor).
     - name: Crear solo los puntos ausentes sin cambiar los permisos del NFS montado
       ansible.builtin.command:
         argv: [install, -d, -m, '0755', '{{ item }}']
         creates: '{{ item }}'
       loop: ['{{ lab_home_root }}', '{{ lab_delivery_mount }}']
 
+    # Paso 3. Registrar en autofs un "mapa directo" propio. Un archivo aparte
+    # en auto.master.d evita editar el auto.master de la distribucion.
     - name: Registrar el mapa directo del laboratorio
       ansible.builtin.copy:
         dest: /etc/auto.master.d/universidad.autofs
@@ -26,6 +35,8 @@
         mode: '0644'
       notify: Recargar autofs
 
+    # Paso 4. Definir los dos montajes (plantilla auto.universidad.j2):
+    # NFSv4 contra la IP del servidor, con nodev y nosuid por seguridad.
     - name: Definir los montajes de homes y entregas
       ansible.builtin.template:
         src: auto.universidad.j2
@@ -35,6 +46,7 @@
         mode: '0644'
       notify: Recargar autofs
 
+    # Paso 5. autofs activo ahora y en cada arranque.
     - name: Activar autofs al arrancar
       ansible.builtin.service:
         name: autofs

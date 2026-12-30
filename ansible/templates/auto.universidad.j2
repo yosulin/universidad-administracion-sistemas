@@ -1,2 +1,5 @@
+# Mapa directo de autofs. Formato: punto-de-montaje opciones servidor:ruta
+# Paso 1: los homes de todos los usuarios, desde /srv/nfs/homes del servidor.
 {{ lab_home_root }} -fstype=nfs4,rw,hard,nodev,nosuid {{ lab_server_ip }}:/homes
+# Paso 2: la carpeta compartida de entregas, desde /srv/nfs/entregas del servidor.
 {{ lab_delivery_mount }} -fstype=nfs4,rw,hard,nodev,nosuid {{ lab_server_ip }}:/entregas

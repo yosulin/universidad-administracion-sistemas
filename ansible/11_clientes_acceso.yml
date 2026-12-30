@@ -1,8 +1,16 @@
 ---
+# OBJETIVO UNICO: que solo los grupos estudiantes y docentes, mas los
+# administradores locales (root y vagrant), puedan iniciar sesion en los
+# clientes. Se usa pam_access. Ejecutar al final, con una sesion de
+# administracion abierta, por si hubiese que corregir el acceso.
+# Requisito: playbook 08.
 - name: Restringir las sesiones a los grupos academicos y administradores locales
   hosts: clientes
   become: true
   tasks:
+    # Paso 1. Lista de acceso desde la plantilla access-universidad.conf.j2.
+    # Se lee en orden: 1) administradores locales, 2) grupos academicos,
+    # 3) todos los demas, denegados.
     - name: Configurar la lista de acceso a sesiones
       ansible.builtin.template:
         src: access-universidad.conf.j2
@@ -11,6 +19,9 @@
         group: root
         mode: '0644'
 
+    # Paso 2. Perfil PAM propio. Un archivo en pam-configs permite activar
+    # pam_access con pam-auth-update sin editar a mano los archivos common-*.
+    # nodefgroup obliga a escribir los grupos entre parentesis en la lista.
     - name: Registrar un perfil PAM independiente para el control de acceso
       ansible.builtin.copy:
         dest: /usr/share/pam-configs/universidad-access
@@ -25,6 +36,7 @@
           Account:
             required pam_access.so accessfile=/etc/security/access-universidad.conf nodefgroup
 
+    # Paso 3. Activar ese perfil conservando la autenticacion existente.
     - name: Activar el perfil de control de acceso manteniendo la autenticacion existente
       ansible.builtin.command: pam-auth-update --enable universidad-access --package
       changed_when: false

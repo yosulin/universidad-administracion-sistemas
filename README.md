@@ -181,18 +181,26 @@ ajenas al proyecto ni borrar la imagen base si otros proyectos la utilizan.
 - `Vagrantfile`: definición de las cuatro VMs y selección de imagen por máquina.
 - `docs/infraestructura.md`: inspección, decisiones y pruebas realmente ejecutadas.
 - `data/`: ejemplo público de 10 estudiantes y 2 docentes; CSV real privado excluido de Git.
-- `ansible/`: once playbooks independientes para los requisitos de la actividad.
+- `ansible/`: quince playbooks independientes: 11 obligatorios (01 a 11), cuotas
+  y caducidad opcionales (12 a 14) y una cuenta de prueba para la demostración (15).
 - `scripts/generar_csv_usuarios.py`: genera el CSV privado con contraseñas aleatorias.
+- `scripts/preparar_controlador.sh`: prepara el nodo Linux de control de Ansible.
+- `scripts/copiar_archivo_privado_a_vm.ps1`: lleva claves SSH o el CSV a una VM.
 - `tests/`: comprobaciones de datos, seguridad de plantillas y fuentes.
 - `docs/automatizacion.md`: correspondencia con el enunciado y orden de ejecución.
+- `docs/guion_video.md`: guion del vídeo de 7 minutos con comandos y demostraciones.
+- `docs/diagrama-lanzador.md`: diagrama Mermaid de lo que hace `iniciar-desde-github.ps1`.
 
 ## Código de la actividad preparado
 
 Se han separado los objetivos del servidor y de los clientes conforme al
 enunciado: OpenLDAP, OU, grupos, usuarios CSV, NFS, homes, entregas, cliente LDAP,
-montajes, sudo y acceso. [Guía de automatización](docs/automatizacion.md).
+montajes, sudo y acceso, además de las cuotas y la caducidad opcionales.
+[Guía de automatización](docs/automatizacion.md).
 Los playbooks se publican antes de desplegar los servicios; todavía no se
-han comprobado LDAP, PAM, NFS ni permisos reales en las VMs.
+han comprobado LDAP, PAM, NFS, cuotas ni permisos reales en las VMs.
+Se despliegan 4 VMs (las 3 del laboratorio más el servidor); ver la
+interpretación del enunciado en la guía.
 
 El ejemplo público contiene doce cuentas ficticias sin contraseñas. Para
 obtener el CSV privado que exige la entrega:
@@ -204,9 +212,9 @@ python scripts/generar_csv_usuarios.py
 Se crea `data/usuarios.csv`, excluido de Git. Entregar ese archivo por un medio
 privado; no escribir contraseñas en el ejemplo público. El generador impide
 sobrescribir credenciales existentes. GitHub Actions valida las fuentes y la
-sintaxis de Ansible sin conectarse a las VMs. Cuotas y caducidad opcionales
-no se han implementado.
+sintaxis de Ansible sin conectarse a las VMs. Las cuotas y la caducidad
+opcionales están escritas (playbooks 12 a 14) pero sin aplicar ni probar.
 
-Las próximas fases incorporarán OpenLDAP, NFS y Ansible.
-No se configuran todavía PAM, usuarios académicos ni autenticación centralizada.
+La siguiente fase aplicará los playbooks con Ansible desde un nodo de control.
+Todavía no se configuran en las VMs LDAP, NFS, PAM ni los usuarios académicos.
 No subir `.vagrant/`, discos, imágenes, claves privadas ni contraseñas.

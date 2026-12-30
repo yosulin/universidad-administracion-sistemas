@@ -1,8 +1,12 @@
 ---
+# OBJETIVO UNICO: preparar la carpeta compartida de entregas con una
+# subcarpeta por estudiante: cada estudiante solo ve y modifica la suya y los
+# docentes pueden leer todas. Requisitos: playbooks 04 y 05.
 - name: Preparar los directorios y permisos de las entregas
   hosts: servidores
   become: true
   tasks:
+    # Paso 1. Herramientas de listas de control de acceso (ACL).
     - name: Instalar las herramientas de ACL
       ansible.builtin.apt:
         name: acl
@@ -10,11 +14,15 @@
         update_cache: true
         cache_valid_time: 3600
 
+    # Paso 2. Leer el CSV sin contrasenas.
     - name: Validar las identidades sin conservar las contrasenas
       ansible.builtin.set_fact:
         cuentas_entregas: '{{ lab_accounts }}'
       no_log: true
 
+    # Paso 3. Carpeta raiz de entregas: grupo docentes, modo 0751.
+    # Docentes (grupo): listar; cualquier otro (estudiantes): solo atravesar
+    # (x) para llegar a su subcarpeta, sin poder listar las ajenas.
     - name: Permitir a docentes listar entregas y a estudiantes atravesar el directorio
       ansible.builtin.file:
         path: '{{ lab_exports_root }}/entregas'
@@ -23,6 +31,10 @@
         group: '{{ lab_roles.docente.gid | string }}'
         mode: '0751'
 
+    # Paso 4. Una subcarpeta por estudiante, propiedad del estudiante, con
+    # grupo docentes y modo 2750: el estudiante lee y escribe, los docentes
+    # leen, los demas no entran, y setgid (el 2) mantiene el grupo docentes
+    # en todo lo que se cree dentro.
     - name: Crear una entrega por estudiante con grupo docente y setgid
       ansible.builtin.file:
         path: '{{ lab_exports_root }}/entregas/{{ item.usuario }}'
@@ -34,6 +46,8 @@
       loop_control:
         label: '{{ item.usuario }}'
 
+    # Paso 5. ACL por defecto: los archivos nuevos de cada entrega heredan
+    # lectura para el grupo docentes aunque el estudiante use otro umask.
     - name: Heredar lectura docente en los archivos nuevos de cada entrega
       ansible.posix.acl:
         path: '{{ lab_exports_root }}/entregas/{{ item.usuario }}'

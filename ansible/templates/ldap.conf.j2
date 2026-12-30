@@ -1,4 +1,7 @@
+# Valores por defecto de ldapsearch y otras herramientas de consulta.
+# Base del directorio y servidor (por IP, que esta en el SAN del certificado).
 BASE {{ lab_base_dn }}
 URI ldap://{{ lab_server_ip }}/
+# Certificado de confianza y validacion obligatoria del servidor.
 TLS_CACERT /etc/ldap/universidad-ca.crt
 TLS_REQCERT demand

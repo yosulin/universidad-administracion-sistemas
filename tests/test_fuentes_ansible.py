@@ -21,9 +21,12 @@ class AnsibleSourcesTests(unittest.TestCase):
         self.assertEqual(set(groups["servidores"]["hosts"]), {"srv-universidad"})
         self.assertEqual(set(groups["clientes"]["hosts"]), {"lab01", "lab02", "lab03"})
 
-    def test_eleven_separate_playbooks_and_valid_template_references(self):
+    def test_fifteen_separate_playbooks_and_valid_template_references(self):
+        # 11 obligatorios (01-11), 2 de cuotas (12-13), 1 de caducidad (14)
+        # y 1 de cuenta de prueba para la demostracion de acceso (15).
         playbooks = sorted(ANSIBLE.glob("[0-9][0-9]_*.yml"))
-        self.assertEqual(len(playbooks), 11)
+        self.assertEqual(len(playbooks), 15)
+        self.assertEqual([file.name[:2] for file in playbooks], [f"{n:02d}" for n in range(1, 16)])
         for file in playbooks:
             with self.subTest(file=file.name):
                 plays = yaml.safe_load(file.read_text(encoding="utf-8"))
@@ -40,7 +43,9 @@ class AnsibleSourcesTests(unittest.TestCase):
                         self.assertTrue((ANSIBLE / "templates" / task[modules[0]]["src"]).is_file())
 
     def test_jinja_expressions_parse_and_known_filters_are_used(self):
-        allowed = set(self.environment.filters) | {"dict2items", "b64decode", "usuarios_csv", "ldap_ssha"}
+        allowed = set(self.environment.filters) | {
+            "dict2items", "b64decode", "usuarios_csv", "ldap_ssha", "dias_desde_epoch",
+        }
 
         def check(value):
             if isinstance(value, dict):
@@ -86,11 +91,47 @@ class AnsibleSourcesTests(unittest.TestCase):
         self.assertNotIn("NOPASSWD", policy["content"])
 
     def test_ldap_password_tasks_are_not_logged(self):
-        for name in ("01_servidor_ldap.yml", "02_unidades_organizativas.yml", "03_grupos_ldap.yml", "04_usuarios_csv.yml"):
+        for name in ("01_servidor_ldap.yml", "02_unidades_organizativas.yml", "03_grupos_ldap.yml",
+                     "04_usuarios_csv.yml", "14_caducidad_cuentas.yml", "15_usuario_prueba_sin_grupo.yml"):
             play = yaml.safe_load((ANSIBLE / name).read_text(encoding="utf-8"))[0]
             for task in play["tasks"]:
-                if "lab_admin_password" in str(task) or "contrasena_inicial" in str(task):
+                if any(secret in str(task) for secret in
+                       ("lab_admin_password", "contrasena_inicial", "lab_test_user_password")):
                     self.assertTrue(task.get("no_log"), task["name"])
+
+    def test_quota_limits_match_the_assignment(self):
+        # Estudiantes: 50 MB blando y 60 MB duro. Docentes: 1 GB. Unidades: KiB.
+        quotas = self.variables["lab_quotas"]
+        self.assertEqual(quotas["estudiante"], {"soft_kb": 50 * 1024, "hard_kb": 60 * 1024})
+        self.assertEqual(quotas["docente"], {"soft_kb": 1024 * 1024, "hard_kb": 1024 * 1024})
+        self.assertEqual(set(quotas), set(self.variables["lab_roles"]))
+
+    def test_quota_playbooks_use_numeric_ids_and_the_root_filesystem(self):
+        activar = yaml.safe_load((ANSIBLE / "12_activar_cuotas.yml").read_text(encoding="utf-8"))[0]
+        asignar = yaml.safe_load((ANSIBLE / "13_asignar_cuotas.yml").read_text(encoding="utf-8"))[0]
+        self.assertIn("usrquota", str(activar["tasks"]))
+        setquota = [task for task in asignar["tasks"] if "ansible.builtin.command" in task][0]
+        argv = setquota["ansible.builtin.command"]["argv"]
+        self.assertEqual(argv[:2], ["setquota", "-u"])
+        self.assertIn("uidNumber", argv[2])
+        self.assertEqual(argv[-1], "/")
+
+    def test_only_students_expire_and_default_date_is_end_of_course(self):
+        self.assertEqual(self.variables["lab_student_expiry_date"], "2027-07-31")
+        play = yaml.safe_load((ANSIBLE / "14_caducidad_cuentas.yml").read_text(encoding="utf-8"))[0]
+        text = str(play["tasks"])
+        self.assertIn("estudiante", text)
+        self.assertNotIn("docente", text)
+        self.assertIn("shadowExpire", text)
+
+    def test_test_account_is_outside_both_academic_groups(self):
+        test_user = self.variables["lab_test_user"]
+        gids = {role["gid"] for role in self.variables["lab_roles"].values()}
+        self.assertNotIn(test_user["gid"], gids)
+        self.assertGreaterEqual(test_user["uid"], 20000)
+        # El YAML cargado ya no contiene comentarios: la cuenta no se anade a ningun memberUid.
+        play = yaml.safe_load((ANSIBLE / "15_usuario_prueba_sin_grupo.yml").read_text(encoding="utf-8"))[0]
+        self.assertNotIn("memberUid", str(play))
 
 
 if __name__ == "__main__":

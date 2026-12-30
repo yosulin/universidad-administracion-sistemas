@@ -1,8 +1,14 @@
 ---
+# OBJETIVO UNICO: configurar en los tres clientes la autenticacion contra
+# LDAP (nslcd, NSS y PAM), para que estudiantes y docentes inicien sesion sin
+# crear usuarios locales. No monta homes (09), ni sudo (10), ni acceso (11).
 - name: Configurar la autenticacion LDAP de los clientes
   hosts: clientes
   become: true
   tasks:
+    # Paso 1. Paquetes del cliente: nslcd (demonio que consulta LDAP),
+    # libnss-ldapd (el sistema "ve" usuarios y grupos de LDAP) y
+    # libpam-ldapd (comprueba contrasenas contra LDAP).
     - name: Instalar el cliente NSS y PAM de LDAP
       ansible.builtin.apt:
         name: [nslcd, libnss-ldapd, libpam-ldapd, ldap-utils]
@@ -12,6 +18,9 @@
       environment:
         DEBIAN_FRONTEND: noninteractive
 
+    # Paso 2. Leer, una sola vez, el certificado publico del servidor por
+    # SSH (nunca la clave privada). run_once + delegate_to lo obtiene del
+    # servidor y comparte el resultado con los tres clientes.
     - name: Obtener el certificado publico del servidor mediante SSH
       ansible.builtin.slurp:
         src: /etc/ldap/tls/servidor.crt
@@ -19,6 +28,8 @@
       run_once: true
       register: certificado_ldap
 
+    # Paso 3. Guardarlo en cada cliente como certificado de confianza para
+    # validar al servidor LDAP.
     - name: Confiar en el certificado del laboratorio
       ansible.builtin.copy:
         content: '{{ certificado_ldap.content | b64decode }}'
@@ -28,6 +39,8 @@
         mode: '0644'
       notify: Reiniciar nslcd
 
+    # Paso 4. Configurar nslcd (plantilla nslcd.conf.j2): servidor, base,
+    # StartTLS y validacion obligatoria del certificado.
     - name: Configurar nslcd con validacion del certificado y StartTLS
       ansible.builtin.template:
         src: nslcd.conf.j2
@@ -37,6 +50,7 @@
         mode: '0640'
       notify: Reiniciar nslcd
 
+    # Paso 5. Configuracion de las herramientas de consulta (ldapsearch, etc.).
     - name: Configurar las consultas LDAP de las herramientas de administracion
       ansible.builtin.template:
         src: ldap.conf.j2
@@ -45,9 +59,14 @@
         group: root
         mode: '0644'
 
+    # Paso 6. Aplicar ya los reinicios pendientes: nslcd debe funcionar
+    # antes de decirle al sistema que consulte LDAP, para no quedarse sin
+    # resolver usuarios.
     - name: Aplicar nslcd antes de activar las consultas NSS y PAM
       ansible.builtin.meta: flush_handlers
 
+    # Paso 7. nsswitch: anadir ldap a usuarios, grupos y shadow, sin tocar
+    # el DNS ni quitar los usuarios locales (siguen yendo primero).
     - name: Anadir LDAP a la resolucion de identidades sin alterar DNS
       ansible.builtin.lineinfile:
         path: /etc/nsswitch.conf
@@ -58,12 +77,16 @@
         - {key: group, value: 'files systemd ldap'}
         - {key: shadow, value: 'files ldap'}
 
+    # Paso 8. Activar el perfil PAM de LDAP conservando los perfiles locales.
     - name: Activar el perfil PAM de LDAP manteniendo los perfiles locales
       ansible.builtin.command: pam-auth-update --enable ldap --package
       changed_when: false
       environment:
         DEBIAN_FRONTEND: noninteractive
 
+    # Paso 9. SSH con contrasena para las cuentas academicas (los usuarios
+    # de LDAP no tienen claves). Un archivo 00-* tiene prioridad sobre los
+    # demas. "validate" comprueba la sintaxis antes de instalarlo.
     - name: Permitir SSH con contrasena para las cuentas academicas
       ansible.builtin.copy:
         dest: /etc/ssh/sshd_config.d/00-universidad.conf
@@ -77,6 +100,7 @@
         validate: /usr/sbin/sshd -t -f %s
       notify: Recargar SSH
 
+    # Paso 10. nslcd activo ahora y en cada arranque.
     - name: Mantener nslcd activo al arrancar
       ansible.builtin.service:
         name: nslcd

@@ -1,8 +1,13 @@
 ---
+# OBJETIVO UNICO: instalar el servidor NFS y exportar /srv/nfs/homes y
+# /srv/nfs/entregas a la red del laboratorio (NFSv4). Se ejecuta en
+# srv-universidad, la misma maquina que OpenLDAP, como pide el enunciado.
+# No crea los homes ni las entregas de cada persona: playbooks 06 y 07.
 - name: Instalar y configurar el servidor NFS
   hosts: servidores
   become: true
   tasks:
+    # Paso 1. Paquete del servidor NFS en el nucleo (pista del enunciado).
     - name: Instalar el servidor NFS
       ansible.builtin.apt:
         name: nfs-kernel-server
@@ -10,6 +15,8 @@
         update_cache: true
         cache_valid_time: 3600
 
+    # Paso 2. Arbol de exportaciones: raiz NFSv4 (pseudoraiz), carpeta de homes
+    # y carpeta donde el servidor lee las definiciones (/etc/exports.d).
     - name: Crear el arbol de exportaciones
       ansible.builtin.file:
         path: '{{ item }}'
@@ -22,12 +29,17 @@
         - '{{ lab_exports_root }}/homes'
         - /etc/exports.d
 
+    # Paso 3. Crear la carpeta de entregas solo si no existe (con "creates")
+    # para poder exportarla ya; su contenido y permisos reales los fija el
+    # playbook 07, y este paso no los pisa si se repite.
     - name: Crear la exportacion de entregas vacia sin cambiar permisos posteriores
       ansible.builtin.command:
         argv: [install, -d, -m, '0700', '{{ lab_exports_root }}/entregas']
         creates: '{{ lab_exports_root }}/entregas'
       # El contenido y los permisos academicos pertenecen al playbook 07.
 
+    # Paso 4. Instalar la lista de exportaciones desde la plantilla
+    # nfs.exports.j2: solo la red 192.168.200.0/24 y siempre con root_squash.
     - name: Instalar la definicion de exportaciones del laboratorio
       ansible.builtin.template:
         src: nfs.exports.j2
@@ -37,6 +49,7 @@
         mode: '0644'
       notify: Recargar exportaciones
 
+    # Paso 5. Dejar el servicio activo ahora y tras cada reinicio.
     - name: Activar el servidor NFS
       ansible.builtin.service:
         name: nfs-kernel-server
@@ -44,6 +57,7 @@
         state: started
 
   handlers:
+    # Vuelve a leer las exportaciones sin cortar a los clientes conectados.
     - name: Recargar exportaciones
       ansible.builtin.command: exportfs -ra
       changed_when: true

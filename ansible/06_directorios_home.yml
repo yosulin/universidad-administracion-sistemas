@@ -1,13 +1,21 @@
 ---
+# OBJETIVO UNICO: crear en el servidor la carpeta personal (home) de cada una
+# de las 12 cuentas, dentro de /srv/nfs/homes, con propietario y grupo
+# NUMERICOS (los de LDAP). Estas carpetas son las que los clientes montan
+# por NFS en /home/universidad. Requisitos: playbooks 04 y 05.
 - name: Crear los directorios personales en el servidor
   hosts: servidores
   become: true
   tasks:
+    # Paso 1. Leer el CSV sin contrasenas (no se necesitan aqui).
     - name: Validar las identidades sin conservar las contrasenas
       ansible.builtin.set_fact:
         cuentas_home: '{{ lab_accounts }}'
       no_log: true
 
+    # Paso 2. Una carpeta por persona, privada (0700). El servidor no conoce
+    # los usuarios de LDAP, por eso se asigna por UID/GID numerico: es el
+    # mismo numero que el cliente ve en LDAP y lo que NFS compara.
     - name: Crear los homes con UID y GID numericos del directorio LDAP
       ansible.builtin.file:
         path: '{{ lab_exports_root }}/homes/{{ item.usuario }}'

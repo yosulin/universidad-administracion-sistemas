@@ -1,4 +1,8 @@
-# Primero los administradores locales autorizados, despues los grupos LDAP.
+# Lista de acceso para pam_access (perfil universidad-access). Se evalua de
+# arriba abajo y la primera regla que coincide decide. Formato: permiso : quien : desde donde
+# Paso 1: los administradores locales siempre pueden entrar.
 + : {{ lab_local_admins | join(' ') }} : ALL
+# Paso 2: los grupos LDAP (entre parentesis, por la opcion nodefgroup).
 + : (estudiantes) (docentes) : ALL
+# Paso 3: cualquier otra cuenta, aunque exista en LDAP, queda denegada.
 - : ALL : ALL

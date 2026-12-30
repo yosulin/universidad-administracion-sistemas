@@ -1,13 +1,21 @@
 ---
+# OBJETIVO UNICO: que solo el grupo docentes pueda usar sudo, entre las
+# cuentas de LDAP, en los tres clientes. Los estudiantes no reciben sudo y
+# el administrador local (vagrant) conserva el suyo. Requisito: playbook 08.
 - name: Autorizar sudo exclusivamente al grupo docente entre las cuentas LDAP
   hosts: clientes
   become: true
   tasks:
+    # Paso 1. Asegurar que sudo esta instalado.
     - name: Instalar sudo si falta
       ansible.builtin.apt:
         name: sudo
         state: present
 
+    # Paso 2. Regla en un archivo propio de /etc/sudoers.d (no se edita el
+    # sudoers principal). "%docentes" es el grupo LDAP; sudo pide la
+    # contrasena del propio docente. "validate" ejecuta visudo -c antes de
+    # instalar el archivo, para no romper sudo con un error de sintaxis.
     - name: Permitir sudo con contrasena a docentes y conservar el administrador local
       ansible.builtin.copy:
         dest: /etc/sudoers.d/90-universidad-docentes

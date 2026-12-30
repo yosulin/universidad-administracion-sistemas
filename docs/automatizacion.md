@@ -4,18 +4,27 @@ Requisitos extraídos del enunciado facilitado: 10 estudiantes, 2 docentes,
 3 clientes y un servidor que reúne OpenLDAP y NFS. Cada script debe cumplir
 un solo objetivo. Entrega: 13/01/2027; vídeo de un máximo de 7 minutos.
 
+**Interpretación de «3 máquinas».** El enunciado habla de un laboratorio con
+3 máquinas donde se montan los homes, y de un servidor que aloja OpenLDAP y
+NFS. Se despliegan **4 VMs**: las 3 máquinas del laboratorio (clientes) más el
+servidor. Conviene confirmarlo con el profesor, porque una cantidad incorrecta
+de VMs penaliza 3 puntos, y mencionar esta lectura al inicio del vídeo.
+
 ## Estado de esta preparación
 
 - **OK:** código separado por responsabilidad, CSV de ejemplo sin secretos,
-  generador del CSV privado y pruebas de fuentes y datos.
-- **PENDIENTE:** aplicar los playbooks y comprobar LDAP, PAM, NFS y permisos
-  en las VMs. No confundir validación de fuentes con funcionamiento real.
-- **Fuera de esta entrega de código:** cuotas y caducidad, opcionales en el
-  enunciado. Se incorpora el CSV porque también figura entre los entregables.
+  generador del CSV privado y pruebas de fuentes y datos. Todos los scripts
+  están comentados paso a paso.
+- **OK (solo fuentes):** requisitos opcionales de cuotas y caducidad
+  (playbooks 12 a 14) y cuenta de prueba para la demostración de acceso (15).
+- **PENDIENTE:** aplicar los playbooks y comprobar LDAP, PAM, NFS, cuotas,
+  caducidad y permisos en las VMs. No confundir validación de fuentes con
+  funcionamiento real: ningún playbook se ha ejecutado todavía contra las VMs.
 
 Vagrant conserva toda la definición de las cuatro VMs. Ansible configurará
 sus servicios. El lanzador Windows solo obtiene GitHub y ejecuta Vagrant;
-no instala Ansible ni aplica automáticamente estos playbooks.
+no instala Ansible ni aplica automáticamente estos playbooks. Es una utilidad
+auxiliar, no uno de los scripts de configuración que exige el enunciado.
 
 ## Un objetivo por playbook
 
@@ -32,11 +41,21 @@ no instala Ansible ni aplica automáticamente estos playbooks.
 | 09_clientes_nfs.yml | Automontar homes y entregas mediante autofs |
 | 10_clientes_sudo.yml | Autorizar sudo con contraseña al grupo docente |
 | 11_clientes_acceso.yml | Restringir las sesiones con pam_access |
+| 12_activar_cuotas.yml | (Opcional) Activar usrquota en el servidor |
+| 13_asignar_cuotas.yml | (Opcional) Fijar 50/60 MB a estudiantes y 1 GB a docentes |
+| 14_caducidad_cuentas.yml | (Opcional) shadowExpire de los estudiantes: 31/07/2027 |
+| 15_usuario_prueba_sin_grupo.yml | Demostración: cuenta LDAP fuera de los dos grupos |
 
 No se incluye un playbook que combine estas responsabilidades. El generador
-Python solo produce el CSV privado; los filtros validan sus datos y producen
-el hash SSHA de las contraseñas iniciales. Ningún script crea cuentas locales
-académicas en cada cliente: las identidades procederán de LDAP.
+Python solo produce el CSV privado; los filtros validan sus datos, producen
+el hash SSHA de las contraseñas iniciales y convierten fechas a días desde
+1970. Ningún script crea cuentas locales académicas en cada cliente: las
+identidades proceden de LDAP.
+
+Scripts de apoyo, fuera de la configuración del ecosistema y con un objetivo
+cada uno: `scripts/generar_csv_usuarios.py` (CSV privado),
+`scripts/preparar_controlador.sh` (entorno Ansible en el nodo de control) y
+`scripts/copiar_archivo_privado_a_vm.ps1` (llevar claves o CSV a una VM).
 
 ## Datos y credenciales
 
@@ -74,25 +93,41 @@ Las tareas que usan contraseñas emplean no_log. Las conexiones LDAP de clientes
 usan StartTLS y verifican el certificado del servidor, distribuido por SSH.
 La clave TLS se genera exclusivamente dentro del servidor y no se copia a Git.
 
-## Preparar el nodo de control en la siguiente fase
+## Preparar el nodo de control
 
-Todavía no se ha elegido ni instalado el controlador. Deberá ser un nodo
-Linux con Python 3.12 o posterior compatible, acceso a 192.168.200.0/24 y SSH a las cuatro VMs. No ejecutar
-Ansible directamente en Windows. Ejemplo de entorno aislado para ese nodo:
+Todavía no se ha instalado el controlador. **Propuesta:** usar `srv-universidad`
+como nodo de control. Ya está en 192.168.200.0/24, tiene SSH a las otras tres
+VMs y Debian 13 aporta Python 3.13. Si se prefiere otro nodo, debe ser Linux con
+Python 3.12 o posterior, acceso a esa red y SSH a las cuatro VMs. No ejecutar
+Ansible directamente en Windows (ansible-core no admite Windows como controlador).
+
+En la VM de control (`vagrant ssh srv-universidad`), con el repositorio clonado:
 
 ```bash
-python3 -m venv ~/.venvs/universidad
+git clone https://github.com/yosulin/universidad-administracion-sistemas.git
+cd universidad-administracion-sistemas
+bash scripts/preparar_controlador.sh
 source ~/.venvs/universidad/bin/activate
-python -m pip install ansible-core==2.20.11
-cd ansible
-ansible-galaxy collection install -r requirements.yml
 ```
 
-Python debe disponer de venv/pip. Las colecciones quedan fijadas en
-requirements.yml. Copiar privadamente la clave de cada VM desde
-`.vagrant/machines/NOMBRE/virtualbox/private_key` al controlador en
-`~/.ssh/universidad/NOMBRE`, con permisos 0600. Se puede cambiar lab_ssh_key_dir
-mediante variables. No publicar estas claves ni habilitar agent forwarding.
+El script crea el entorno aislado, instala ansible-core 2.20.11 y las colecciones
+fijadas en requirements.yml, y avisa de las claves o del CSV que falten.
+
+Desde Windows, en la carpeta del repositorio, se llevan al controlador las claves
+de cada VM (`.vagrant/machines/NOMBRE/virtualbox/private_key`) y el CSV privado,
+sin Git ni scp. Cada llamada copia un archivo con permisos 0600:
+
+```powershell
+foreach ($vm in 'srv-universidad','lab01','lab02','lab03') {
+  .\scripts\copiar_archivo_privado_a_vm.ps1 -Origen ".vagrant\machines\$vm\virtualbox\private_key" -VM srv-universidad -Destino ".ssh/universidad/$vm"
+}
+.\scripts\copiar_archivo_privado_a_vm.ps1 -Origen data\usuarios.csv -VM srv-universidad -Destino universidad-administracion-sistemas/data/usuarios.csv
+```
+
+Se puede cambiar lab_ssh_key_dir mediante variables. No publicar estas claves ni
+habilitar agent forwarding. Esta preparación **no se ha ejecutado todavía**
+contra las VMs; los scripts se han comprobado solo con análisis de sintaxis y
+con `-WhatIf`.
 
 Comprobar las huellas de los servidores y registrar las conexiones SSH
 confiables antes de usar Ansible. Se mantiene la comprobación de claves de
@@ -117,14 +152,32 @@ ansible-playbook 08_clientes_ldap.yml
 ansible-playbook 09_clientes_nfs.yml
 ansible-playbook 10_clientes_sudo.yml
 ansible-playbook 11_clientes_acceso.yml
+# Opcionales del enunciado: cuotas y caducidad.
+ansible-playbook 12_activar_cuotas.yml
+ansible-playbook 13_asignar_cuotas.yml
+ansible-playbook 14_caducidad_cuentas.yml
 unset LAB_LDAP_ADMIN_PASSWORD
 ```
 
-Ejecutar 11 al final, después de verificar NSS y el acceso del administrador.
-La restricción contempla los grupos estudiantes/docentes y root/vagrant como
-administradores locales autorizados. Mantener una sesión de administración
-abierta durante la comprobación de PAM. Los hosts objetivo son exclusivamente
-los del inventario académico; no utilizar este inventario en sistemas ajenos.
+Ejecutar 11 al final de los obligatorios, después de verificar NSS y el acceso
+del administrador. La restricción contempla los grupos estudiantes/docentes y
+root/vagrant como administradores locales autorizados. Mantener una sesión de
+administración abierta durante la comprobación de PAM. Los hosts objetivo son
+exclusivamente los del inventario académico; no utilizar este inventario en
+sistemas ajenos.
+
+El 12 modifica `/etc/fstab` del servidor (añade `usrquota` a la línea de `/`) y
+remonta la raíz; hay que ejecutarlo con cuidado y con la VM accesible por
+`vagrant ssh` por si hiciera falta revertirlo. El 15 es solo para la
+demostración y se retira después:
+
+```bash
+read -r -s -p 'Contraseña de la cuenta de prueba (16+): ' LAB_TEST_USER_PASSWORD; echo; export LAB_TEST_USER_PASSWORD
+ansible-playbook 15_usuario_prueba_sin_grupo.yml
+# ... demostración ...
+ansible-playbook 15_usuario_prueba_sin_grupo.yml -e lab_test_user_state=absent
+unset LAB_TEST_USER_PASSWORD
+```
 
 ## Qué comprobar en las VMs y mostrar en el vídeo
 
@@ -147,10 +200,19 @@ Estas pruebas están **PENDIENTES**, hasta aplicar la configuración:
    rechazo de sesión; retirar posteriormente la cuenta temporal de prueba.
 7. Comprobar persistencia de montajes y repetir los playbooks para revisar
    idempotencia. El certificado inicial no se rota automáticamente.
+8. (Opcional) Cuota: en el servidor, `sudo repquota -u /` muestra los límites
+   (51200/61440 KiB para estudiantes, 1048576 KiB para docentes). Como
+   estudiante, `dd if=/dev/zero of=~/relleno bs=1M count=70` debe detenerse en
+   unos 60 MB con «Disk quota exceeded». Borrar `~/relleno` después.
+9. (Opcional) Caducidad: con `-e lab_student_expiry_date=2026-01-01` (fecha
+   pasada) el estudiante ya no inicia sesión, aunque `getent passwd` lo siga
+   mostrando; un docente sí entra. Repetir el playbook 14 sin `-e` para
+   restaurar el 31/07/2027.
 
 La configuración no ha superado todavía estas pruebas. El vídeo final debe
 mostrar código, ejecución y pruebas reales, sin enseñar contraseñas o claves.
 Reservar tiempo para la explicación y mantener su duración dentro de 7 minutos.
+Guion con tiempos y comandos: [guion_video.md](guion_video.md).
 
 ## Validación del código sin desplegar servicios
 
@@ -161,6 +223,6 @@ cd ansible
 ansible-playbook --syntax-check 01_servidor_ldap.yml
 ```
 
-GitHub Actions comprueba las fuentes y ejecuta syntax-check de los once
+GitHub Actions comprueba las fuentes y ejecuta syntax-check de los quince
 playbooks con Ansible en Linux, sin conectarse a ninguna VM. Esta validación
 no prueba autenticación, montajes ni permisos reales.

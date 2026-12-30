@@ -1,18 +1,35 @@
 ---
+# Variables comunes a todos los playbooks (se aplican a todos los hosts).
+
+# --- Laboratorio: nombres y red (deben coincidir con el Vagrantfile) ---
+# Maquina que aloja a la vez OpenLDAP y NFS, y su IP privada.
 lab_server: srv-universidad
 lab_server_ip: 192.168.200.10
+# Red host-only del laboratorio; NFS solo se exporta a esta red.
 lab_network: 192.168.200.0/24
+# Carpeta del nodo de control donde estan las claves SSH de cada VM.
 lab_ssh_key_dir: "{{ lookup('env', 'HOME') }}/.ssh/universidad"
+# Administradores locales que conservan acceso aunque no esten en LDAP.
 lab_local_admins:
   - root
   - vagrant
+
+# --- Directorio LDAP ---
 lab_domain: universidad.test
 lab_base_dn: dc=universidad,dc=test
 lab_admin_dn: "cn=admin,{{ lab_base_dn }}"
+# La contrasena del administrador LDAP nunca se escribe en el repositorio:
+# se lee del entorno del nodo de control (LAB_LDAP_ADMIN_PASSWORD).
 lab_admin_password: "{{ lookup('env', 'LAB_LDAP_ADMIN_PASSWORD') }}"
+
+# --- Usuarios: se leen del CSV privado mediante el filtro usuarios_csv ---
 lab_users_csv: "{{ inventory_dir }}/../data/usuarios.csv"
+# Con contrasenas iniciales: solo para dar de alta las cuentas (playbook 04).
 lab_users: "{{ lookup('file', lab_users_csv) | usuarios_csv }}"
+# Sin contrasenas: para todo lo demas (homes, entregas, cuotas, caducidad).
 lab_accounts: "{{ lookup('file', lab_users_csv) | usuarios_csv(true, false) }}"
+
+# --- Roles: grupo LDAP y GID numerico estable de cada uno ---
 lab_roles:
   estudiante:
     grupo: estudiantes
@@ -20,6 +37,34 @@ lab_roles:
   docente:
     grupo: docentes
     gid: 20001
+
+# --- NFS ---
+# Punto de montaje de los homes en los clientes (homeDirectory en LDAP).
 lab_home_root: /home/universidad
+# Raiz de las exportaciones en el servidor y punto de montaje de las entregas.
 lab_exports_root: /srv/nfs
 lab_delivery_mount: /srv/entregas
+
+# --- Opcional: cuotas de disco (playbook 13), en bloques de 1 KiB ---
+# Estudiantes: 50 MB blando (51200) y 60 MB duro (61440). Docentes: 1 GB.
+lab_quotas:
+  estudiante:
+    soft_kb: 51200
+    hard_kb: 61440
+  docente:
+    soft_kb: 1048576
+    hard_kb: 1048576
+
+# --- Opcional: caducidad de cuentas de estudiantes (playbook 14) ---
+# Fin de curso en formato AAAA-MM-DD. Una fecha pasada fuerza la caducidad.
+lab_student_expiry_date: '2027-07-31'
+
+# --- Demostracion: cuenta valida fuera de los grupos (playbook 15) ---
+lab_test_user:
+  usuario: externo01
+  uid: 59999
+  gid: 59999
+# "present" crea la cuenta y "absent" la retira.
+lab_test_user_state: present
+# Contrasena tomada del entorno; tampoco se guarda en el repositorio.
+lab_test_user_password: "{{ lookup('env', 'LAB_TEST_USER_PASSWORD') }}"

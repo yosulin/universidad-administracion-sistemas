@@ -1,0 +1,36 @@
+---
+# OBJETIVO UNICO: asignar a cada cuenta academica su cuota de disco en el
+# servidor (opcional del enunciado): estudiantes 50 MB blando / 60 MB duro y
+# docentes 1 GB. Los valores salen de lab_quotas en group_vars/all.yml.
+# Requisito previo: haber ejecutado 12_activar_cuotas.yml.
+- name: Asignar las cuotas de disco por rol
+  hosts: servidores
+  become: true
+  tasks:
+    # Paso 1. Leer el CSV sin contrasenas; si el CSV es invalido, el playbook
+    # se detiene aqui, antes de fijar ninguna cuota.
+    - name: Validar las identidades sin conservar las contrasenas
+      ansible.builtin.set_fact:
+        cuentas_cuotas: '{{ lab_accounts }}'
+      no_log: true
+
+    # Paso 2. Un setquota por cuenta. Se usa el UID NUMERICO (pista del
+    # enunciado): el servidor no necesita conocer los nombres de LDAP.
+    # Argumentos: UID, limite blando y duro de bloques (1 KiB), 0 0 = sin
+    # limite de inodos, y el sistema de archivos "/".
+    # setquota fija valores absolutos: repetirlo deja el mismo resultado.
+    - name: Fijar los limites blando y duro de cada cuenta
+      ansible.builtin.command:
+        argv:
+          - setquota
+          - -u
+          - '{{ item.uidNumber | string }}'
+          - '{{ lab_quotas[item.rol].soft_kb | string }}'
+          - '{{ lab_quotas[item.rol].hard_kb | string }}'
+          - '0'
+          - '0'
+          - /
+      loop: '{{ cuentas_cuotas }}'
+      loop_control:
+        label: '{{ item.usuario }}'
+      changed_when: false

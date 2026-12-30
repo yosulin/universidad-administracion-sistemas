@@ -1,0 +1,37 @@
+---
+# OBJETIVO UNICO: hacer que las cuentas de los estudiantes caduquen en la
+# fecha de fin de curso (opcional del enunciado). Las de los docentes no
+# reciben fecha y no caducan.
+# La fecha sale de lab_student_expiry_date (por defecto 2027-07-31). Para la
+# demostracion de una cuenta caducada se fuerza una fecha pasada, sin editar
+# ningun archivo:
+#   ansible-playbook 14_caducidad_cuentas.yml -e lab_student_expiry_date=2026-01-01
+# y para volver a la fecha real se repite el playbook sin el parametro -e.
+- name: Fijar la fecha de caducidad de las cuentas de estudiantes
+  hosts: servidores
+  become: true
+  tasks:
+    # Paso 1. Leer el CSV sin contrasenas y quedarse solo con los estudiantes.
+    - name: Seleccionar las cuentas de estudiantes del CSV
+      ansible.builtin.set_fact:
+        cuentas_caducidad: '{{ lab_accounts | selectattr("rol", "equalto", "estudiante") | list }}'
+      no_log: true
+
+    # Paso 2. Escribir shadowExpire en cada entrada LDAP. El atributo existe
+    # porque 04_usuarios_csv.yml creo las cuentas con la clase shadowAccount.
+    # shadowExpire son dias desde el 1/1/1970; el filtro dias_desde_epoch
+    # convierte la fecha. En el cliente, nslcd lee este valor y, pasada la
+    # fecha, PAM rechaza la sesion de esa cuenta.
+    - name: Escribir shadowExpire en las cuentas de estudiantes
+      community.general.ldap_attrs:
+        server_uri: ldapi:///
+        bind_dn: '{{ lab_admin_dn }}'
+        bind_pw: '{{ lab_admin_password }}'
+        dn: 'uid={{ item.usuario }},ou=personas,{{ lab_base_dn }}'
+        attributes:
+          shadowExpire: '{{ lab_student_expiry_date | dias_desde_epoch | string }}'
+        state: exact
+      loop: '{{ cuentas_caducidad }}'
+      loop_control:
+        label: '{{ item.usuario }}'
+      no_log: true

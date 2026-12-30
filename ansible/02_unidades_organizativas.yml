@@ -1,8 +1,13 @@
 ---
+# OBJETIVO UNICO: crear las unidades organizativas (OU) del directorio:
+# ou=personas (cuentas) y ou=grupos (grupos). Requisito: playbook 01.
 - name: Crear las unidades organizativas LDAP
   hosts: servidores
   become: true
   tasks:
+    # Paso unico. Se conecta por el socket local con el usuario administrador
+    # del directorio (cn=admin). "state: present" no duplica una OU existente,
+    # asi que el playbook se puede repetir sin problemas.
     - name: Crear las OU de personas y grupos
       community.general.ldap_entry:
         server_uri: ldapi:///
