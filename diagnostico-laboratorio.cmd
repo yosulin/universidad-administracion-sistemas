@@ -1,8 +1,7 @@
 @echo off
 rem Este lo uso cuando algo no arranca y no se por que. Junto toda la informacion
-rem que me puede dar una pista y la dejo en un zip en el Escritorio.
-rem Solo miro, no cambio nada de Windows ni de las maquinas. Tampoco guardo
-rem contrasenas ni claves.
+rem que me puede dar una pista y la dejo en un zip en mi Escritorio.
+rem no cambio nada de Windows ni de las maquinas. Tampoco guardo contrasenas
 setlocal
 set "LAB_DIAG_FILE=%~f0"
 rem El codigo de PowerShell lo tengo aqui mismo, mas abajo, para llevar un solo archivo.
