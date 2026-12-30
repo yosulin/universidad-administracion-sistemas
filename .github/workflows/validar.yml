@@ -1,3 +1,4 @@
+# Validacion automatica en cada push: comprueba el codigo, no despliega nada.
 name: Validar fuentes del laboratorio
 
 on:
@@ -12,6 +13,7 @@ jobs:
   fuentes:
     runs-on: ubuntu-24.04
     steps:
+      # Paso 1. Descargar solo el commit que se esta validando.
       - name: Obtener la revision exacta del repositorio publico
         env:
           REPO_URL: https://github.com/${{ github.repository }}.git
@@ -22,6 +24,7 @@ jobs:
           git fetch --depth 1 origin "$REVISION"
           git checkout --detach FETCH_HEAD
 
+      # Paso 2. Entorno Python propio con las mismas versiones que el controlador.
       - name: Preparar las herramientas de validacion aisladas
         run: |
           python3 -m venv .venv
@@ -30,9 +33,11 @@ jobs:
           .venv/bin/ansible-galaxy collection install -r ansible/requirements.yml ||
             .venv/bin/ansible-galaxy collection install -r ansible/requirements-github.yml
 
+      # Paso 3. Pruebas de tests/, sin conectarse a ninguna VM.
       - name: Comprobar CSV, contrasenas y fuentes
         run: .venv/bin/python -m unittest discover -s tests -v
 
+      # Paso 4. Ansible revisa la sintaxis de cada playbook sin ejecutarlo.
       - name: Comprobar la sintaxis de todos los playbooks con Ansible
         working-directory: ansible
         run: |

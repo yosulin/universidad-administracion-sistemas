@@ -164,6 +164,24 @@ Vagrant puede ajustar el puerto de cada VM para evitar colisiones. La red
 host-only permite acceso desde el anfitrión. No se publican LDAP ni NFS.
 La carpeta del repositorio no se comparte automáticamente con las VMs.
 
+### Repetir desde cero (pruebas y grabación)
+
+1. Doble clic en [limpiar-laboratorio.cmd](limpiar-laboratorio.cmd): borra las
+   cuatro VMs `universidad-*` y sus restos, tras escribir `BORRAR`. Conserva el
+   CSV y las imágenes descargadas. `limpiar-laboratorio.cmd -WhatIf` solo lista.
+2. Opcional: desinstalar VirtualBox desde Windows y reiniciar.
+3. Doble clic en `instalar-laboratorio.cmd`.
+
+El lanzador nunca borra VMs. Ante restos de intentos anteriores:
+
+| Resto | Qué hace |
+|---|---|
+| Descarga cortada o dañada | La borra y la descarga de nuevo |
+| Carpeta del laboratorio incompleta | La renombra, clona otra vez y recupera el CSV y `.vagrant` |
+| Copia con historia distinta de GitHub | La guarda en una rama `copia-local-…` y se actualiza |
+| VMs o carpetas `universidad-*` de otro intento | Se detiene e indica que se ejecute la limpieza |
+| Archivos del repositorio modificados | Se detiene sin tocarlos |
+
 ### Despliegue completo con un comando
 
 **Con doble clic:** descargar [instalar-laboratorio.cmd](instalar-laboratorio.cmd)

@@ -3,6 +3,10 @@
 Diagrama basado en el código real de `iniciar-desde-github.ps1` y `Vagrantfile`, contrastado con `README.md` y `docs/automatizacion.md` del repositorio
 [yosulin/universidad-administracion-sistemas](https://github.com/yosulin/universidad-administracion-sistemas).
 
+> El diagrama recoge el flujo básico. Desde el 30/12/2026 el lanzador trata
+> además los restos de intentos anteriores y admite `-Desplegar`; ver la tabla
+> «Repetir desde cero» del [README](../README.md).
+
 ## 1. Leyenda
 
 Tres tipos de trabajo, que se distinguen por la **cabecera y el fondo del bloque**, y cinco actores, que se distinguen por el **color del paso**.

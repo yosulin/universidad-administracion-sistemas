@@ -28,8 +28,9 @@ python3 -c 'import sys; sys.exit(0 if sys.version_info >= (3, 12) else 1)' \
 # --- Paso 3. Instalar venv/pip solo si faltan (con sudo) ---
 if ! python3 -c 'import venv, ensurepip' 2>/dev/null; then
   echo "Instalando python3-venv con apt..."
-  sudo apt-get update
-  sudo apt-get install -y python3-venv
+  # Lock::Timeout: una VM recien creada puede estar usando apt por su cuenta.
+  sudo apt-get -o DPkg::Lock::Timeout=300 update
+  sudo apt-get -o DPkg::Lock::Timeout=300 install -y python3-venv
 fi
 
 # --- Paso 4. Crear el entorno virtual y instalar ansible-core fijado ---
@@ -42,8 +43,8 @@ python3 -m venv "$VENV"
 if ! "$VENV/bin/ansible-galaxy" collection install -r "$RAIZ/ansible/requirements.yml"; then
   echo "Galaxy no responde; instalando las mismas versiones desde GitHub..."
   if ! command -v git >/dev/null; then
-    sudo apt-get update
-    sudo apt-get install -y git
+    sudo apt-get -o DPkg::Lock::Timeout=300 update
+    sudo apt-get -o DPkg::Lock::Timeout=300 install -y git
   fi
   "$VENV/bin/ansible-galaxy" collection install -r "$RAIZ/ansible/requirements-github.yml"
 fi

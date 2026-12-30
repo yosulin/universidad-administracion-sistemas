@@ -10,10 +10,13 @@ powershell.exe -ExecutionPolicy Bypass -File .\iniciar-desde-github.ps1
 .\iniciar-desde-github.ps1 -SoloPreparar -Directorio C:\Laboratorios\universidad
 #>
 # RESUMEN. Utilidad auxiliar para Windows; NO es uno de los scripts de
-# configuracion de la actividad. Hace cuatro cosas, en este orden:
+# configuracion de la actividad. Esta pensado para ejecutarse muchas veces en el
+# mismo PC, aunque queden restos de intentos anteriores. Hace, en este orden:
 #   1) comprobar que el PC sirve; 2) instalar Git, VirtualBox y Vagrant si
 #   faltan; 3) obtener el repositorio de GitHub; 4) ejecutar SU Vagrantfile.
-# Las VMs se definen solo en el Vagrantfile. No instala Ansible, OpenLDAP ni NFS.
+# Con -Desplegar llama despues a scripts/desplegar.ps1 (Ansible).
+# Las VMs se definen solo en el Vagrantfile.
+# Nunca borra VMs. Para empezar de cero existe scripts/limpiar-laboratorio.ps1.
 # Codigos de salida: 0 correcto, 3010 hay que reiniciar Windows, 1 error.
 [CmdletBinding()]
 param(
@@ -53,40 +56,109 @@ function Invoke-Checked([string]$Command, [string[]]$Arguments) {
     if ($LASTEXITCODE -ne 0) { throw "$Command termino con codigo $LASTEXITCODE." }
 }
 
-# Descarga un instalador y lo verifica ANTES de que pueda ejecutarse:
-# hash SHA256 (si se indica), firma digital valida y, si se indica, firmante.
+# Comprueba un instalador. Devuelve $null si es correcto o el motivo si no.
+function Test-Installer([string]$Path, [string]$Sha256, [string]$Publisher) {
+    # El hash fijado en este script debe coincidir con el del archivo.
+    if ($Sha256 -and (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash -ne $Sha256) { return 'SHA256 incorrecto' }
+    # La firma Authenticode debe ser valida y, si se exige, del fabricante esperado.
+    $signature = Get-AuthenticodeSignature -LiteralPath $Path
+    if ($signature.Status -ne 'Valid') { return 'firma digital no valida' }
+    if ($Publisher -and $signature.SignerCertificate.Subject -notmatch $Publisher) { return 'firmante inesperado' }
+    return $null
+}
+
+# Descarga un instalador y lo verifica ANTES de que pueda ejecutarse.
 function Get-VerifiedInstaller([string]$Url, [string]$FileName, [string]$Sha256, [string]$Publisher) {
     New-Item -ItemType Directory -Path $cache -Force | Out-Null
     $filePath = Join-Path $cache $FileName
-    # Si ya esta en la cache no se vuelve a descargar (pero si se verifica).
+    # Resto de una ejecucion anterior: si el archivo guardado no supera la
+    # verificacion (descarga cortada, version vieja), se borra y se baja otra vez.
+    if ((Test-Path -LiteralPath $filePath) -and (Test-Installer $filePath $Sha256 $Publisher)) {
+        Write-Host "La copia guardada de $FileName no es valida; se descarga de nuevo."
+        Remove-Item -LiteralPath $filePath -Force
+    }
     if (-not (Test-Path -LiteralPath $filePath)) {
         Write-Host "Descargando $FileName desde $Url"
-        Invoke-WebRequest -Uri $Url -OutFile $filePath -UseBasicParsing
+        # Se descarga con otro nombre: si se corta, no queda como si estuviera completo.
+        $partial = "$filePath.parcial"
+        Invoke-WebRequest -Uri $Url -OutFile $partial -UseBasicParsing
+        Move-Item -LiteralPath $partial -Destination $filePath -Force
     }
-    # El hash fijado en este script debe coincidir con el del archivo.
-    if ($Sha256 -and (Get-FileHash -LiteralPath $filePath -Algorithm SHA256).Hash -ne $Sha256) {
-        throw "SHA256 incorrecto en $filePath. No se ejecutara; revisa o retira esa descarga."
-    }
-    # La firma Authenticode debe ser valida y, si se exige, del fabricante esperado.
-    $signature = Get-AuthenticodeSignature -LiteralPath $filePath
-    if ($signature.Status -ne 'Valid') { throw "Firma digital no valida: $filePath" }
-    if ($Publisher -and $signature.SignerCertificate.Subject -notmatch $Publisher) {
-        throw "Firmante inesperado: $filePath"
+    $problem = Test-Installer $filePath $Sha256 $Publisher
+    if ($problem) {
+        Remove-Item -LiteralPath $filePath -Force
+        throw "No se ejecutara $FileName ($problem). Se ha borrado la descarga; vuelve a intentarlo."
     }
     return $filePath
 }
 
 # Ejecuta un instalador ya verificado pidiendo permisos de administrador
-# (aviso UAC de Windows). El codigo 3010 significa "instalado, pero hay que
+# (aviso UAC de Windows). 3010 y 1641 significan "instalado, pero hay que
 # reiniciar": se detiene el script para que el usuario reinicie cuando quiera.
 function Install-Package([string]$Executable, [string]$Arguments) {
     Write-Host 'Windows solicitara autorizacion UAC para instalar el componente.'
     $process = Start-Process -FilePath $Executable -ArgumentList $Arguments -Verb RunAs -WindowStyle Hidden -Wait -PassThru
-    if ($process.ExitCode -eq 3010) {
+    if ($process.ExitCode -in 3010, 1641) {
         Write-Host 'Instalacion correcta; requiere reinicio. Reinicia Windows cuando puedas y ejecuta otra vez este script.' -ForegroundColor Yellow
         exit 3010
     }
-    if ($process.ExitCode -ne 0) { throw "Instalador finalizado con codigo $($process.ExitCode)." }
+    # 1618: Windows Installer esta ocupado, tipico justo despues de desinstalar algo.
+    if ($process.ExitCode -eq 1618) { throw 'Hay otra instalacion o desinstalacion en curso. Espera o reinicia Windows y repite.' }
+    if ($process.ExitCode -ne 0) { throw "Instalador finalizado con codigo $($process.ExitCode). Si acabas de desinstalarlo, reinicia Windows y repite." }
+}
+
+# Busca restos de un laboratorio anterior que impedirian crear las VMs: VMs
+# registradas con nuestros nombres que esta carpeta no reconoce como suyas, y
+# carpetas de VirtualBox que quedaron en disco sin VM registrada. Solo lee.
+function Get-LabLeftovers([string]$VBoxManage, [string]$Project) {
+    # VMs registradas ahora mismo: nombre -> identificador.
+    $registered = @{}
+    foreach ($line in (& $VBoxManage list vms)) {
+        if ($line -match '^"(.*)" \{(.+)\}$') { $registered[$Matches[1]] = $Matches[2] }
+    }
+    # Carpeta donde VirtualBox crea las VMs.
+    $machineFolder = ''
+    foreach ($line in (& $VBoxManage list systemproperties)) {
+        if ($line -match '^Default machine folder:\s+(.+)$') { $machineFolder = $Matches[1].Trim() }
+    }
+    foreach ($name in 'srv-universidad', 'lab01', 'lab02', 'lab03') {
+        $vmName = "universidad-$name"
+        # Identificador que Vagrant guardo en esta carpeta, si lo hay.
+        $idPath = Join-Path $Project ".vagrant\machines\$name\virtualbox\id"
+        $own = ''
+        if (Test-Path -LiteralPath $idPath) { $own = "$(Get-Content -LiteralPath $idPath -Raw)".Trim() }
+        if ($registered.ContainsKey($vmName)) {
+            if ($registered[$vmName] -ne $own) { "VM '$vmName' registrada en VirtualBox pero creada desde otra carpeta o intento" }
+        } elseif ($machineFolder -and (Test-Path -LiteralPath (Join-Path $machineFolder $vmName))) {
+            "Carpeta sin VM: $(Join-Path $machineFolder $vmName)"
+        }
+    }
+}
+
+# Detiene el script, sin borrar nada, si hay restos que chocarian con las VMs.
+function Assert-NoLeftovers([string]$VBoxManage, [string]$Project) {
+    $leftovers = @(Get-LabLeftovers $VBoxManage $Project)
+    if ($leftovers.Count -eq 0) { return }
+    $leftovers | ForEach-Object { Write-Host "  - $_" -ForegroundColor Yellow }
+    throw 'Quedan restos de un laboratorio anterior. Ejecuta limpiar-laboratorio.cmd (pide confirmacion) y repite.'
+}
+
+# Indica si la carpeta es un clon de Git utilizable (no un .git a medio borrar).
+function Test-Clone([string]$Git, [string]$Path) {
+    $gitDir = Join-Path $Path '.git'
+    if (-not (Test-Path -LiteralPath (Join-Path $gitDir 'HEAD'))) { return $false }
+    if (-not $Git) { return $true }
+    # Sin redirigir errores: en PowerShell 5.1 eso convertiria un aviso en fallo.
+    $head = & $Git "--git-dir=$gitDir" rev-parse -q --verify HEAD
+    return [bool]$head
+}
+
+# Indica si una carpeta sin clon valido son restos de este mismo laboratorio.
+function Test-LabFolder([string]$Path) {
+    foreach ($item in 'Vagrantfile', '.vagrant', 'data\usuarios.csv', 'iniciar-desde-github.ps1') {
+        if (Test-Path -LiteralPath (Join-Path $Path $item)) { return $true }
+    }
+    return $false
 }
 
 try {
@@ -105,34 +177,39 @@ try {
     if (-not $computer.HypervisorPresent -and -not ($cpu | Where-Object VirtualizationFirmwareEnabled)) {
         throw 'No se detecta virtualizacion habilitada. Revisa la configuracion UEFI/BIOS; el script no la cambia.'
     }
-    # 1.4 Carpeta de destino: ruta local (no de red) y, si ya existe, debe ser
-    # un clon de Git o estar vacia, para no mezclarse con archivos ajenos.
+    # 1.4 Carpeta de destino: ruta local (no de red). Si tiene archivos, debe ser
+    # un clon de Git o restos de este laboratorio, nunca una carpeta ajena.
     $Directorio = [IO.Path]::GetFullPath($Directorio)
     if ($Directorio.StartsWith('\\')) { throw 'Utiliza un directorio local para los archivos del laboratorio.' }
     if ((Test-Path -LiteralPath $Directorio) -and
-        -not (Test-Path -LiteralPath (Join-Path $Directorio '.git') -PathType Container) -and
-        @(Get-ChildItem -LiteralPath $Directorio -Force).Count -gt 0) {
-        throw 'El destino contiene archivos y no es un clon Git. Elige otra carpeta antes de instalar herramientas.'
+        @(Get-ChildItem -LiteralPath $Directorio -Force).Count -gt 0 -and
+        -not (Test-Path -LiteralPath (Join-Path $Directorio '.git')) -and
+        -not (Test-LabFolder $Directorio)) {
+        throw 'El destino contiene archivos ajenos a este laboratorio. Elige otra carpeta antes de instalar herramientas.'
     }
     # 1.5 Detectar las herramientas ya instaladas (o $null si faltan).
     $vbox = Find-Tool 'VBoxManage.exe' @("$env:ProgramFiles\Oracle\VirtualBox\VBoxManage.exe")
     $vagrant = Find-Tool 'vagrant.exe' @("$env:ProgramFiles\Vagrant\bin\vagrant.exe", 'C:\HashiCorp\Vagrant\bin\vagrant.exe')
     $git = Find-Tool 'git.exe' @("$env:ProgramFiles\Git\cmd\git.exe", "$env:LOCALAPPDATA\Programs\Git\cmd\git.exe")
 
-    # 1.6 Memoria: contar la RAM ya asignada a VMs de ESTE proyecto que esten
-    # en marcha, para poder volver a ejecutar el script con el laboratorio activo.
+    # 1.6 Restos de intentos anteriores y memoria ya usada por nuestras VMs.
+    # Con -SoloPreparar no se crean VMs, asi que no se comprueba.
     $runningMemoryMB = 0
-    $machineState = Join-Path $Directorio '.vagrant\machines'
-    if ($vbox -and (Test-Path -LiteralPath $machineState)) {
-        foreach ($machine in Get-ChildItem -LiteralPath $machineState -Directory) {
-            $idPath = Join-Path $machine.FullName 'virtualbox\id'
-            if (Test-Path -LiteralPath $idPath) {
-                $machineId = (Get-Content -LiteralPath $idPath -Raw).Trim()
-                $info = (& $vbox showvminfo $machineId --machinereadable 2>$null) -join "`n"
-                if ($LASTEXITCODE -ne 0) { throw "No se puede inspeccionar la VM de $($machine.Name)." }
-                if ($info -match 'VMState="running"' -and $info -match '(?m)^memory=(\d+)') {
-                    $runningMemoryMB += [int]$Matches[1]
-                }
+    if ($vbox -and -not $SoloPreparar) {
+        Assert-NoLeftovers $vbox $Directorio
+        # Contar la RAM de las VMs de ESTE proyecto que esten en marcha, para
+        # poder repetir el script con el laboratorio activo. Un identificador de
+        # una VM ya borrada simplemente no aparece en la lista.
+        $running = (& $vbox list runningvms) -join "`n"
+        $machineState = Join-Path $Directorio '.vagrant\machines'
+        if (Test-Path -LiteralPath $machineState) {
+            foreach ($machine in Get-ChildItem -LiteralPath $machineState -Directory) {
+                $idPath = Join-Path $machine.FullName 'virtualbox\id'
+                if (-not (Test-Path -LiteralPath $idPath)) { continue }
+                $machineId = "$(Get-Content -LiteralPath $idPath -Raw)".Trim()
+                if (-not $machineId -or -not $running.Contains($machineId)) { continue }
+                $info = (& $vbox showvminfo $machineId --machinereadable) -join "`n"
+                if ($info -match '(?m)^memory=(\d+)') { $runningMemoryMB += [int]$Matches[1] }
             }
         }
     }
@@ -146,7 +223,7 @@ try {
     Write-Host "Destino: $Directorio"
     Write-Host "RAM libre: $freeMemoryMB MB; requerida: $requiredMemoryMB MB. Disco libre: $([math]::Round($drive.FreeSpace / 1GB, 1)) GiB."
     Write-Host "Git: $git`nVirtualBox: $vbox`nVagrant: $vagrant"
-    if ($freeMemoryMB -lt $requiredMemoryMB) { throw 'Libera memoria antes de arrancar las cuatro VMs.' }
+    if (-not $SoloPreparar -and $freeMemoryMB -lt $requiredMemoryMB) { throw 'Libera memoria antes de arrancar las cuatro VMs.' }
     if ($drive.FreeSpace -lt 50GB) { throw 'Se requieren al menos 50 GiB libres en el disco de destino.' }
 
     # 1.8 Red: la red privada del laboratorio (192.168.200.0/24) no debe
@@ -229,32 +306,58 @@ try {
     # autenticacion y sin hooks, para que nada ajeno se ejecute.
     $gitOptions = @('-c', 'credential.helper=', '-c', 'http.extraHeader=',
         '-c', 'http.https://github.com/.extraHeader=', '-c', 'core.hooksPath=NUL')
-    if (Test-Path -LiteralPath (Join-Path $Directorio '.git') -PathType Container) {
-        # 3.A Ya hay un clon: actualizarlo solo si es seguro (fast-forward) y
-        # detenerse, conservando todo, ante cualquier cambio o rareza.
+    # 3.0 Restos: la carpeta del laboratorio existe pero sin un clon utilizable
+    # (borrado a medias, copia manual del CSV...). No se borra nada: se aparta con
+    # otro nombre, se clona de nuevo y se recuperan el CSV y el estado de Vagrant.
+    $previous = $null
+    if ((Test-Path -LiteralPath $Directorio) -and
+        @(Get-ChildItem -LiteralPath $Directorio -Force).Count -gt 0 -and
+        -not (Test-Clone $git $Directorio)) {
+        if (-not (Test-LabFolder $Directorio)) { throw 'La carpeta de destino contiene archivos ajenos. Elige una carpeta vacia.' }
+        $previous = "$($Directorio.TrimEnd('\')).restos-$(Get-Date -Format yyyyMMdd-HHmmss)"
+        Write-Host "La carpeta anterior esta incompleta; se guarda como $previous"
+        Move-Item -LiteralPath $Directorio -Destination $previous
+    }
+    if (Test-Clone $git $Directorio) {
+        # 3.A Ya hay un clon: actualizarlo sin perder nada.
         # 3.A.1 El remoto "origin" debe ser este mismo repositorio.
         $origin = (& $git @gitOptions -C $Directorio remote get-url origin) -join ''
         if ($LASTEXITCODE -ne 0 -or $origin -ne $repository) { throw 'El destino pertenece a otro repositorio.' }
-        # 3.A.2 Sin cambios locales sin guardar.
+        # 3.A.2 Sin cambios locales sin guardar (el CSV y .vagrant estan ignorados).
         $dirty = @(& $git @gitOptions -C $Directorio status --porcelain)
-        if ($LASTEXITCODE -ne 0 -or $dirty.Count -gt 0) { throw 'Hay cambios locales; se conservan y se detiene la actualizacion.' }
+        if ($LASTEXITCODE -ne 0 -or $dirty.Count -gt 0) {
+            $dirty | ForEach-Object { Write-Host "  $_" }
+            throw 'Hay archivos modificados en la carpeta del laboratorio. Muevelos o renombra la carpeta y repite.'
+        }
         # 3.A.3 Estar en la rama main.
         $branch = (& $git @gitOptions -C $Directorio branch --show-current) -join ''
         if ($LASTEXITCODE -ne 0 -or $branch -ne 'main') { throw 'El repositorio debe estar en main; no se cambiaran ramas automaticamente.' }
-        # 3.A.4 Traer novedades y comprobar que no hay commits locales sin publicar.
+        # 3.A.4 Traer novedades. Si la historia local ya no coincide (commits
+        # propios o historia reescrita en GitHub), se guarda en una rama aparte.
         Invoke-Checked $git ($gitOptions + @('-C', $Directorio, 'fetch', 'origin', 'main'))
         $ahead = (& $git @gitOptions -C $Directorio rev-list --count 'origin/main..HEAD') -join ''
-        if ($LASTEXITCODE -ne 0 -or $ahead -ne '0') { throw 'Hay commits locales no publicados; se conservan sin fusionarlos.' }
-        # 3.A.5 Avanzar solo si se puede sin fusiones (fast-forward).
-        Invoke-Checked $git ($gitOptions + @('-C', $Directorio, 'merge', '--ff-only', 'origin/main'))
-    } else {
-        # 3.B No hay clon: la carpeta debe no existir o estar vacia; se clona
-        # solo la rama main.
-        if ((Test-Path -LiteralPath $Directorio) -and @(Get-ChildItem -LiteralPath $Directorio -Force).Count -gt 0) {
-            throw 'La carpeta de destino contiene archivos y no es el repositorio esperado. Elige una carpeta vacia.'
+        if ($LASTEXITCODE -ne 0) { throw 'No se puede comparar con GitHub.' }
+        if ($ahead -ne '0') {
+            $backup = "copia-local-$(Get-Date -Format yyyyMMdd-HHmmss)"
+            Write-Host "La copia local difiere de GitHub; se guarda en la rama $backup"
+            Invoke-Checked $git ($gitOptions + @('-C', $Directorio, 'branch', $backup))
+            Invoke-Checked $git ($gitOptions + @('-C', $Directorio, 'reset', '--hard', 'origin/main'))
+        } else {
+            # 3.A.5 Lo normal: avanzar sin fusiones (fast-forward).
+            Invoke-Checked $git ($gitOptions + @('-C', $Directorio, 'merge', '--ff-only', 'origin/main'))
         }
+    } else {
+        # 3.B No hay clon: la carpeta no existe o esta vacia; se clona main.
         New-Item -ItemType Directory -Path (Split-Path $Directorio -Parent) -Force | Out-Null
         Invoke-Checked $git ($gitOptions + @('clone', '--branch', 'main', '--single-branch', $repository, $Directorio))
+    }
+    # 3.C Recuperar de la carpeta apartada el CSV (mismas contrasenas) y el
+    # estado de Vagrant (para seguir reconociendo las VMs ya creadas).
+    if ($previous) {
+        $oldCsv = Join-Path $previous 'data\usuarios.csv'
+        if (Test-Path -LiteralPath $oldCsv) { Copy-Item -LiteralPath $oldCsv -Destination (Join-Path $Directorio 'data\usuarios.csv') }
+        $oldState = Join-Path $previous '.vagrant'
+        if (Test-Path -LiteralPath $oldState) { Copy-Item -LiteralPath $oldState -Destination (Join-Path $Directorio '.vagrant') -Recurse }
     }
     # 3.1 Mostrar la revision exacta obtenida y exigir que haya un Vagrantfile.
     $revision = (& $git -C $Directorio rev-parse HEAD) -join ''
@@ -270,7 +373,10 @@ try {
         Invoke-Checked $vagrant @('validate')
         # 4.2 Salida anticipada: con -SoloPreparar termina aqui, sin crear VMs.
         if ($SoloPreparar) { Write-Host 'Dependencias y repositorio preparados. No se han arrancado VMs.'; return }
-        # 4.3 Crear o arrancar las cuatro VMs con VirtualBox (no destruye ninguna).
+        # 4.3 Segunda revision de restos: si VirtualBox se acaba de instalar, puede
+        # recuperar el registro de VMs de una instalacion anterior.
+        Assert-NoLeftovers $vbox $Directorio
+        # 4.3b Crear o arrancar las cuatro VMs con VirtualBox (no destruye ninguna).
         Invoke-Checked $vagrant @('up', '--provider=virtualbox')
         # 4.4 Mostrar el estado final.
         Invoke-Checked $vagrant @('status')

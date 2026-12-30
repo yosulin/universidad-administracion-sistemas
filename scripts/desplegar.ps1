@@ -24,6 +24,12 @@ $proyecto = 'universidad-administracion-sistemas'
 $ips = [ordered]@{ 'srv-universidad' = '192.168.200.10'; 'lab01' = '192.168.200.21'
     'lab02' = '192.168.200.22'; 'lab03' = '192.168.200.23' }
 
+# Pide un texto sin mostrarlo en pantalla (importante al grabar el video).
+function Read-Secret([string]$Mensaje) {
+    $seguro = Read-Host $Mensaje -AsSecureString
+    return (New-Object Net.NetworkCredential('', $seguro)).Password
+}
+
 # Ejecuta vagrant y se detiene si falla.
 function Invoke-Vagrant {
     & vagrant @args
@@ -41,13 +47,20 @@ function Send-Text([string]$Texto, [string]$Destino) {
 
 # Indica si existe un archivo en el servidor.
 function Test-Remote([string]$Ruta) {
-    & vagrant ssh $servidor -c "test -s $Ruta" 2>$null
+    # No se redirigen errores: en PowerShell 5.1 un simple aviso pararia el script.
+    & vagrant ssh $servidor -c "test -s $Ruta"
     return $LASTEXITCODE -eq 0
 }
 
 Push-Location -LiteralPath (Split-Path -Parent $PSScriptRoot)
 try {
     $csv = Join-Path (Get-Location) 'data\usuarios.csv'
+
+    # Antes de copiar nada: las cuatro VMs tienen que estar arrancadas.
+    $estado = (Invoke-Vagrant status --machine-readable) -join "`n"
+    foreach ($vm in $ips.Keys) {
+        if ($estado -notmatch ",$vm,state,running") { throw "La VM $vm no esta arrancada. Ejecuta 'vagrant up' y repite." }
+    }
 
     Write-Host '== Copiando el codigo al servidor'
     # Se renuevan solo las copias de codigo; data/ se conserva.
@@ -70,12 +83,15 @@ try {
         Invoke-Vagrant upload $csv "$proyecto/data/usuarios.csv" $servidor | Out-Null
     } elseif (-not (Test-Remote "$proyecto/data/usuarios.csv")) {
         if (-not $PSBoundParameters.ContainsKey('PatronContrasena')) {
-            $PatronContrasena = Read-Host 'Plantilla de contrasena con {usuario} (Intro = aleatorias)'
+            $PatronContrasena = Read-Secret 'Plantilla de contrasena con {usuario} (Intro = aleatorias)'
+        }
+        if ($PatronContrasena -and -not $PatronContrasena.Contains('{usuario}')) {
+            throw 'La plantilla debe contener {usuario}, por ejemplo Texto-{usuario}-Texto.'
         }
         if ($PatronContrasena) { Send-Text $PatronContrasena '.despliegue/patron' }
     }
     if (-not (Test-Remote '.config/universidad/ldap_admin_password')) {
-        if (-not $ContrasenaLdap) { $ContrasenaLdap = Read-Host 'Contrasena del administrador LDAP (16 o mas)' }
+        if (-not $ContrasenaLdap) { $ContrasenaLdap = Read-Secret 'Contrasena del administrador LDAP (16 o mas)' }
         if ($ContrasenaLdap.Length -lt 16) { throw 'La contrasena LDAP necesita 16 caracteres o mas.' }
         Send-Text $ContrasenaLdap '.despliegue/ldap'
     }

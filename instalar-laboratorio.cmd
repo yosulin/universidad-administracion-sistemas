@@ -7,9 +7,11 @@ set "PS=%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe"
 set "URL=https://raw.githubusercontent.com/yosulin/universidad-administracion-sistemas/main/iniciar-desde-github.ps1"
 set "LANZADOR=%TEMP%\universidad-iniciar-desde-github.ps1"
 
+rem 1. Descargar siempre la version actual del lanzador (TLS 1.2 para GitHub).
 "%PS%" -NoProfile -ExecutionPolicy Bypass -Command "$ErrorActionPreference='Stop'; [Net.ServicePointManager]::SecurityProtocol='Tls12'; Invoke-WebRequest $env:URL -OutFile $env:LANZADOR -UseBasicParsing"
 if errorlevel 1 goto sin_descarga
 
+rem 2. Ejecutarlo con -Desplegar; se puede repetir las veces que haga falta.
 "%PS%" -NoProfile -ExecutionPolicy Bypass -File "%LANZADOR%" -Desplegar %*
 set "CODIGO=%ERRORLEVEL%"
 echo.
