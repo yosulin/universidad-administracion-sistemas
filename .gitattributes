@@ -1,0 +1,8 @@
+# Estos archivos se copian a las VMs Linux: siempre con fin de linea LF,
+# aunque el PC Windows tenga core.autocrlf activado.
+*.sh text eol=lf
+*.py text eol=lf
+*.yml text eol=lf
+*.j2 text eol=lf
+*.cfg text eol=lf
+*.csv text eol=lf

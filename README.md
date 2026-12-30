@@ -164,6 +164,25 @@ Vagrant puede ajustar el puerto de cada VM para evitar colisiones. La red
 host-only permite acceso desde el anfitrión. No se publican LDAP ni NFS.
 La carpeta del repositorio no se comparte automáticamente con las VMs.
 
+### Despliegue completo con un comando
+
+En PowerShell de 64 bits, el mismo lanzador con `-Desplegar` crea las VMs y
+después aplica los playbooks 01 a 11:
+
+```powershell
+$lanzador = Join-Path $env:TEMP 'universidad-iniciar-desde-github.ps1'
+Invoke-WebRequest 'https://raw.githubusercontent.com/yosulin/universidad-administracion-sistemas/main/iniciar-desde-github.ps1' -OutFile $lanzador -UseBasicParsing
+powershell.exe -ExecutionPolicy Bypass -File $lanzador -Desplegar
+```
+
+La primera vez pide la plantilla de contraseña de las cuentas (con `{usuario}`;
+Intro las genera aleatorias) y la contraseña del administrador LDAP (16 o más).
+Deja `data/usuarios.csv` en la carpeta del proyecto. Con las VMs ya arrancadas
+basta `.\scripts\desplegar.ps1`. No aplica cuotas ni caducidad (12 a 14).
+
+Comprobado el 30/12/2026: `desplegar.ps1` contra las VMs ya desplegadas, con y
+sin CSV previo. **Pendiente:** el comando completo en un PC limpio.
+
 ## Eliminación controlada
 
 Cuando se decida eliminar exclusivamente este laboratorio, revisar primero

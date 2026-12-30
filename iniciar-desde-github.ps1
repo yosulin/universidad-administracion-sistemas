@@ -22,7 +22,9 @@ param(
     # Solo inspeccionar el PC: no descarga, instala ni arranca nada.
     [switch]$SoloComprobar,
     # Instalar herramientas y obtener el repositorio, sin arrancar las VMs.
-    [switch]$SoloPreparar
+    [switch]$SoloPreparar,
+    # Tras arrancar las VMs, aplicar tambien los playbooks 01 a 11.
+    [switch]$Desplegar
 )
 
 # Modo estricto: una variable mal escrita es un error. Cualquier fallo detiene
@@ -272,6 +274,11 @@ try {
         Invoke-Checked $vagrant @('up', '--provider=virtualbox')
         # 4.4 Mostrar el estado final.
         Invoke-Checked $vagrant @('status')
+        # 4.5 Opcional: configurar los servicios con Ansible.
+        if ($Desplegar) {
+            & (Join-Path $Directorio 'scripts\desplegar.ps1')
+            if ($LASTEXITCODE -ne 0) { throw 'El despliegue con Ansible no ha terminado.' }
+        }
         Write-Host "Laboratorio arrancado desde GitHub. Gestion: cd '$Directorio'; vagrant status"
     } finally { Pop-Location }
 } catch {
