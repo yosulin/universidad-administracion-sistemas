@@ -72,7 +72,7 @@ class AnsibleSourcesTests(unittest.TestCase):
     def test_nfs_is_private_and_keeps_root_squash(self):
         exports = self.environment.from_string((ANSIBLE / "templates" / "nfs.exports.j2").read_text()).render(self.variables)
         lines = [line for line in exports.splitlines() if line and not line.startswith("#")]
-        self.assertEqual(len(lines), 3)
+        self.assertEqual(len(lines), 2)
         self.assertTrue(all("192.168.200.0/24(" in line and "root_squash" in line for line in lines))
         self.assertNotIn("no_root_squash", exports)
 
@@ -111,6 +111,18 @@ class AnsibleSourcesTests(unittest.TestCase):
         tasks = yaml.safe_load((ANSIBLE / "01_servidor_ldap.yml").read_text(encoding="utf-8"))[0]["tasks"]
         debconf = next(task for task in tasks if "ansible.builtin.debconf" in task)
         self.assertEqual(debconf["when"], "'slapd' not in ansible_facts.packages")
+
+    def test_shares_are_writable_and_mounted_by_their_full_path(self):
+        exports = (ANSIBLE / "templates" / "nfs.exports.j2").read_text(encoding="utf-8")
+        lines = [line for line in exports.splitlines() if line and not line.startswith("#")]
+        self.assertEqual(len(lines), 2)
+        for line, name in zip(lines, ("homes", "entregas")):
+            self.assertTrue(line.startswith("{{ lab_exports_root }}/" + name + " "), line)
+            self.assertIn("(rw,", line)
+            self.assertIn("root_squash", line)
+        automount = (ANSIBLE / "templates" / "auto.universidad.j2").read_text(encoding="utf-8")
+        for name in ("homes", "entregas"):
+            self.assertIn(":{{ lab_exports_root }}/" + name, automount)
 
     def test_home_parent_directories_belong_to_root_before_creating_homes(self):
         tasks = yaml.safe_load((ANSIBLE / "06_directorios_home.yml").read_text(encoding="utf-8"))[0]["tasks"]

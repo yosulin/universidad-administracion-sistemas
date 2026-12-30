@@ -1,7 +1,8 @@
-# Pseudorraiz NFSv4 y exportaciones limitadas a la red privada del laboratorio.
-# Paso 1: raiz NFSv4 (fsid=0), solo lectura; es el punto de partida de las rutas /homes y /entregas.
-{{ lab_exports_root }} {{ lab_network }}(ro,fsid=0,sync,no_subtree_check,root_squash)
-# Paso 2: homes de todos los usuarios. root_squash: el root de un cliente no es root aqui.
+# Exportaciones limitadas a la red privada del laboratorio.
+# No se declara una raiz fsid=0: homes y entregas estan en el mismo sistema de
+# archivos que /srv/nfs y heredarian el "ro" de esa raiz. NFSv4 crea la
+# pseudorraiz por su cuenta y los clientes montan la ruta completa.
+# Paso 1: homes de todos los usuarios. root_squash: el root de un cliente no es root aqui.
 {{ lab_exports_root }}/homes {{ lab_network }}(rw,sync,no_subtree_check,root_squash)
-# Paso 3: carpeta de entregas; los permisos por estudiante los fija el playbook 07.
+# Paso 2: carpeta de entregas; los permisos por estudiante los fija el playbook 07.
 {{ lab_exports_root }}/entregas {{ lab_network }}(rw,sync,no_subtree_check,root_squash)
